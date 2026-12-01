@@ -40,6 +40,14 @@ class Qs
         return strtoupper($prefix.mt_rand($max + 1, $max * 10 + 9)); // the range is crowded: use a longer number
     }
 
+    /** A person's name as it is shown everywhere: each word starting with a capital ("AMA kofi-MENSAH" → "Ama Kofi-Mensah"). */
+    public static function properName(?string $name): string
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $name));
+
+        return preg_replace_callback('/(^|[\s\-\'’.(])(\p{Ll})/u', function ($m) { return $m[1].mb_strtoupper($m[2]); }, mb_strtolower($name));
+    }
+
     /** A short login made from a person's name: first.last, with a number when it is taken. */
     public static function nameUsername(string $name): string
     {

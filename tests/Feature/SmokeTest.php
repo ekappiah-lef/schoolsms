@@ -456,6 +456,13 @@ class SmokeTest extends TestCase
         }
     }
 
+    public function testStudentNamesAreSavedInTitleCase()
+    {
+        $this->assertSame('Afia Biama Osei Boateng', \App\Helpers\Qs::properName('AFIA BIAMA  osei boateng '));
+        $this->assertSame('Horladem Kwame-Torgby', \App\Helpers\Qs::properName('HORLADEM KWAME-TORGBY'));
+        $this->assertSame('Ethan S. Opoku', \App\Helpers\Qs::properName('ethan s. opoku'));
+    }
+
     public function testACancelledSchoolFeeCanBeBilledAgainByHand()
     {
         $acc = $this->user('accountant');

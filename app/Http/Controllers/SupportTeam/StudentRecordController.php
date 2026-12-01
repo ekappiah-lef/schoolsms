@@ -126,7 +126,7 @@ class StudentRecordController extends Controller
         $ct = ($ct == 'S') ? 'SS' : $ct;*/
 
         $data['user_type'] = 'student';
-        $data['name'] = ucwords($req->name);
+        $data['name'] = Qs::properName($req->name);
         $data['code'] = strtoupper(Str::random(10));
         $data['password'] = Hash::make('student');
         $data['photo'] = Qs::getDefaultUserImage();
@@ -393,7 +393,7 @@ class StudentRecordController extends Controller
         $sr = $this->findAnyRecord($sr_id);
         if(!$sr){return Qs::json(__('msg.rnf'), FALSE);}
         $d =  $req->only(Qs::getUserRecord());
-        $d['name'] = ucwords($req->name);
+        $d['name'] = Qs::properName($req->name);
 
         if($req->hasFile('photo')) {
             $photo = $req->file('photo');
