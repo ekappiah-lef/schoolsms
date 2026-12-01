@@ -181,6 +181,7 @@ Route::group(['middleware' => 'auth'], function () {
             Route::post('paystack/otp/{reference}', '\App\Http\Controllers\PaystackController@otp')->name('paystack.otp');
             Route::post('manage/{class_id}/send-invoices', 'PaymentController@sendClassInvoices')->name('payments.send_class_invoices');
             Route::post('send-bills', 'PaymentController@sendAllBills')->name('payments.send_all_bills');
+            Route::post('fee-reminders', 'PaymentController@feeReminders')->name('payments.fee_reminders');
             Route::post('next-bills', 'PaymentController@nextBills')->name('payments.next_bills');
             Route::post('copy-term', 'PaymentController@copyTerm')->name('payments.copy_term');
         });
@@ -218,6 +219,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::post('finance/assign', 'AssignServicesController@save')->name('finance.assign.save');
         Route::get('finance/direct-bills', 'AssignServicesController@directBills')->name('finance.direct_bills');
         Route::post('finance/assign/direct', 'AssignServicesController@direct')->name('finance.assign.direct');
+        Route::post('finance/assign/school-fee', 'AssignServicesController@schoolFee')->name('finance.assign.school_fee');
         Route::delete('finance/assign/direct/{charge}', 'AssignServicesController@removeDirect')->name('finance.assign.direct.remove');
         Route::get('finance/services/{group}', 'ServiceRosterController@show')->where('group', 'feeding|bus|extracurricular|sales')->name('finance.services');
         Route::post('finance/services/{group}/add', 'ServiceRosterController@add')->where('group', 'feeding|bus|extracurricular')->name('finance.services.add');

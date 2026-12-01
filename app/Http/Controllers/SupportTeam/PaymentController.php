@@ -204,6 +204,25 @@ class PaymentController extends Controller
         return response()->json(['ok' => true, 'sent' => $sent, 'held' => $held, 'not_set' => $notSet, 'clear' => $clear, 'next' => $next, 'total' => $total, 'done' => $next >= $total]);
     }
 
+    /** Fee reminders now (the same message as the scheduled ones), 15 students at a time so the page shows progress. */
+    public function feeReminders(Request $req)
+    {
+        $offset = max((int) $req->input('offset'), 0);
+        $all = \App\Support\FeeReminders::students();
+        $total = (clone $all)->count();
+        $owing = $sent = $held = 0;
+        foreach ((clone $all)->skip($offset)->take(15)->get() as $sr) {
+            $n = \App\Support\FeeReminders::send($sr);
+            if ($n === null) continue;
+            $owing++;
+            $n ? $sent++ : $held++;
+        }
+        $next = min($offset + 15, $total);
+        if ($next >= $total) \App\Support\FeeReminders::done();
+
+        return response()->json(['ok' => true, 'owing' => $owing, 'sent' => $sent, 'held' => $held, 'next' => $next, 'total' => $total, 'done' => $next >= $total]);
+    }
+
     /** Copy a term's fees (with their items) to the next term, to adjust whatever changed. Copying again adds nothing. */
     public function copyTerm(Request $req)
     {
@@ -390,7 +409,7 @@ class PaymentController extends Controller
                     return ['id' => $c->id, 'name' => $c->name];
                 })->values(),
                 'students' => $students,
-                'urls' => ['select' => route('payments.select_class'), 'sendInvoices' => $class_id ? route('payments.send_class_invoices', $class_id) : null, 'sendAll' => route('payments.send_all_bills')],
+                'urls' => ['select' => route('payments.select_class'), 'sendInvoices' => $class_id ? route('payments.send_class_invoices', $class_id) : null, 'sendAll' => route('payments.send_all_bills'), 'reminders' => route('payments.fee_reminders')],
             ];
         }, 'pages.support_team.payments.manage', $d);
     }

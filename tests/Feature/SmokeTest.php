@@ -456,6 +456,54 @@ class SmokeTest extends TestCase
         }
     }
 
+    public function testACancelledSchoolFeeCanBeBilledAgainByHand()
+    {
+        $acc = $this->user('accountant');
+        $sr = \App\Models\StudentRecord::where('grad', 0)->first();
+        if (!$sr) return $this->assertTrue(true);
+        $DB = \Illuminate\Support\Facades\DB::class;
+        $DB::beginTransaction();
+        try {
+            $year = \App\Helpers\Qs::getCurrentSession();
+            $fee = \App\Models\Payment::create(['title' => 'Rebill test', 'amount' => 500, 'student_category' => 'all', 'my_class_id' => $sr->my_class_id, 'year' => $year, 'term' => 1, 'ref_no' => uniqid()]);
+            $pr = \App\Models\PaymentRecord::create(['student_id' => $sr->user_id, 'payment_id' => $fee->id, 'year' => $year, 'balance' => 500]);
+            $student = \App\Helpers\Qs::hash($sr->user_id);
+            $url = route('finance.assign.school_fee');
+
+            // Already billed: refused.
+            $this->actingAs($acc)->postJson($url, ['student' => $student, 'payment_id' => $fee->id, 'amount' => 450])->assertJson(['ok' => false]);
+            $this->actingAs($acc)->deleteJson(route('payments.cancel_bill', ['school', \App\Helpers\Qs::hash($pr->id)]), ['reason' => 'Billed twice'])->assertJson(['ok' => true]);
+
+            // Listed as billable again, then billed with its own amount and discount.
+            $props = $this->actingAs($acc)->get(route('finance.assign', ['student' => $student]))->assertOk()->viewData('page')['props'];
+            $this->assertFalse(collect($props['schoolFees'])->firstWhere('id', (string) $fee->id)['billed']);
+            $this->actingAs($acc)->postJson($url, ['student' => $student, 'payment_id' => $fee->id, 'amount' => 450, 'discount' => 50])->assertJson(['ok' => true]);
+            $new = \App\Models\PaymentRecord::where(['student_id' => $sr->user_id, 'payment_id' => $fee->id, 'year' => $year])->first();
+            $this->assertEquals([450, 50, 400], [$new->billAmount(), (float) $new->discount, (float) $new->balance]);
+            $this->assertFalse($DB::table('cancelled_bills')->where(['student_id' => $sr->user_id, 'payment_id' => $fee->id])->exists());
+
+            // Nightly billing and discounts leave it as entered.
+            \App\Support\BillCancel::forget();
+            \App\Support\Fees::billSchoolFees($sr->fresh(), $year);
+            $this->assertSame(1, \App\Models\PaymentRecord::where(['student_id' => $sr->user_id, 'payment_id' => $fee->id])->count());
+            $this->assertEquals(400, (float) $new->fresh()->balance);
+        } finally {
+            $DB::rollBack();
+            \App\Support\BillCancel::forget();
+        }
+    }
+
+    public function testFeeRemindersCanBeSentNowInBatches()
+    {
+        $acc = $this->user('accountant');
+        config(['sms.allowlist' => '+233200000000']);
+        $r = $this->actingAs($acc)->postJson(route('payments.fee_reminders'), ['offset' => 0])->assertOk()->json();
+        $this->assertTrue($r['ok']);
+        $this->assertSame(min(15, $r['total']), $r['next']);
+        $this->assertSame(0, $r['sent']);
+        $this->actingAs($this->user('teacher'))->postJson(route('payments.fee_reminders'), ['offset' => 0])->assertStatus(302);
+    }
+
     public function testAccountantCancelsABillAndItCanBeRestored()
     {
         $acc = $this->user('accountant');

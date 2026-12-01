@@ -250,8 +250,9 @@ class FinanceSummary
 
         $students = DB::table('users as u')->leftJoin('student_records as sr', 'sr.user_id', '=', 'u.id')
             ->leftJoin('users as p', 'p.id', '=', 'sr.my_parent_id')
+            ->leftJoin('sections as sec', 'sec.id', '=', 'sr.section_id')
             ->whereIn('u.id', collect($lines)->pluck('student_id')->unique())
-            ->select('u.id', 'u.name', 'sr.adm_no', 'p.name as parent', 'p.phone as parent_phone')->get()->keyBy('id');
+            ->select('u.id', 'u.name', 'sr.adm_no', 'p.name as parent', 'p.phone as parent_phone', 'sec.name as section')->get()->keyBy('id');
 
         $totals = [];
         $rows = [];
@@ -265,7 +266,7 @@ class FinanceSummary
             $rows[] = [
                 'item' => $name, 'student' => optional($s)->name, 'adm_no' => optional($s)->adm_no,
                 'parent' => optional($s)->parent, 'parent_phone' => optional($s)->parent_phone,
-                'class' => $l['class'], 'fee' => $l['fee'],
+                'class' => $l['class'], 'section' => optional($s)->section, 'fee' => $l['fee'],
                 'amount' => $l['amount'], 'paid' => $l['paid'], 'balance' => $l['amount'] - $l['paid'],
                 'invoice_url' => route('payments.invoice', \App\Helpers\Qs::hash($l['student_id'])),
             ];

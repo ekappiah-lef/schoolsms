@@ -37,33 +37,16 @@ class SendFeeReminders extends Command
             }
         }
 
-        $school = Qs::getSystemName();
-        $students = StudentRecord::where('grad', 0)->with(['user', 'my_parent'])->get()->filter(function ($sr) { return $sr->user; });
         $parents = $messages = 0;
-        foreach ($students as $sr) {
-            $owed = Money::r(Fees::termInvoice($sr->user_id)['total']);
-            if ($owed <= 0) continue;
-            $to = Notices::recipients($sr);
-            if (!$to['phones'] && !$to['emails']) continue;
-            $parent = optional($sr->my_parent)->name ? strtok($sr->my_parent->name, ' ') : 'Parent';
-            $link = Notices::statementUrl($sr->user_id);
-            $body = "Dear {$parent}, this is a reminder that GHS ".Money::fmt($owed)." is outstanding on {$sr->user->name}'s school fees. "
-                ."See the statement and pay here: {$link} If you have already paid, please contact Administrator. — {$school}";
-            foreach (array_unique($to['phones']) as $p) $messages += $this->log($sr->user_id, 'sms', $p, Notices::sms($p, $body));
-            foreach (array_unique($to['emails']) as $e) $messages += $this->log($sr->user_id, 'email', $e, Notices::email($e, "Fees reminder: {$sr->user->name}", $body));
+        foreach (\App\Support\FeeReminders::students()->get() as $sr) {
+            $sent = \App\Support\FeeReminders::send($sr);
+            if ($sent === null) continue;
             $parents++;
+            $messages += $sent;
         }
-        DB::table('settings')->updateOrInsert(['type' => 'fee_reminders_last'], ['description' => today()->toDateString()]);
+        \App\Support\FeeReminders::done();
         $this->info("Fee reminders: {$parents} students owing, {$messages} messages sent.");
 
         return 0;
-    }
-
-    protected function log(int $studentId, string $channel, string $to, ?string $error): int
-    {
-        NotificationLog::create(['student_id' => $studentId, 'channel' => $channel, 'kind' => 'reminder', 'recipient' => $to,
-            'status' => $error ? 'failed' : 'sent', 'error' => $error ? mb_substr($error, 0, 1000) : null]);
-
-        return $error ? 0 : 1;
     }
 }

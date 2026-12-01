@@ -25,6 +25,21 @@ export default function PaymentsManage({
     const busy = useVisitState();
     const [query, setQuery] = useState("");
     const [status, setStatus] = useState("all");
+    const [section, setSection] = useState("");
+
+    // One figure per student, as SmartSapp shows it: school fees and additional services together.
+    const all = useMemo(
+        () =>
+            students.map((s) => ({
+                ...s,
+                invoiced: s.amount + s.optional.amount,
+                collected: s.paid + s.optional.paid,
+                owed: s.balance + s.optional.balance,
+                billed: s.items > 0 || s.optional.amount > 0,
+            })),
+        [students],
+    );
+    const sections = useMemo(() => [...new Set(all.map((s) => s.section).filter(Boolean))].sort(), [all]);
 
     // Selecting a class runs the existing select_class action, which also
     // creates any missing payment records for the class this year.
@@ -32,34 +47,27 @@ export default function PaymentsManage({
         id &&
         router.post(urls.select, { my_class_id: id }, { preserveScroll: true });
 
-    const totals = useMemo(
-        () =>
-            students.reduce(
-                (a, s) => ({
-                    amount: a.amount + s.amount,
-                    paid: a.paid + s.paid,
-                    balance: a.balance + s.balance,
-                }),
-                { amount: 0, paid: 0, balance: 0 },
-            ),
-        [students],
-    );
-    const counts = useMemo(
-        () => ({
-            owing: students.filter((s) => s.balance > 0).length,
-            cleared: students.filter((s) => s.items > 0 && s.balance === 0)
-                .length,
+    const inSection = all.filter((s) => !section || s.section === section);
+    const totals = inSection.reduce(
+        (a, s) => ({
+            amount: a.amount + s.invoiced,
+            paid: a.paid + s.collected,
+            balance: a.balance + s.owed,
         }),
-        [students],
+        { amount: 0, paid: 0, balance: 0 },
     );
-    const rows = students.filter((s) => {
+    const counts = {
+        owing: inSection.filter((s) => s.owed > 0).length,
+        cleared: inSection.filter((s) => s.billed && s.owed === 0).length,
+    };
+    const rows = inSection.filter((s) => {
         if (
             query &&
             !`${s.name} ${s.adm_no}`.toLowerCase().includes(query.toLowerCase())
         )
             return false;
-        if (status === "owing") return s.balance > 0;
-        if (status === "cleared") return s.items > 0 && s.balance === 0;
+        if (status === "owing") return s.owed > 0;
+        if (status === "cleared") return s.billed && s.owed === 0;
         return true;
     });
     const { shown, pager } = usePaged(rows, 10, "students");
@@ -99,6 +107,7 @@ export default function PaymentsManage({
                 )}
                 {classId && urls.sendInvoices && <SendClassInvoices url={urls.sendInvoices} className={className} count={students.length} />}
                 {urls.sendAll && <SendAllBills url={urls.sendAll} />}
+                {urls.reminders && <SendReminders url={urls.reminders} />}
             </div>
 
             {!classId ? (
@@ -112,14 +121,14 @@ export default function PaymentsManage({
                 <div className="space-y-6">
                     <div className="panel grid divide-y divide-border sm:grid-cols-4 sm:divide-x sm:divide-y-0">
                         <Figure
-                            label={`${className} · expected`}
+                            label={`${className}${section ? ` ${section}` : ""} · invoiced`}
                             value={formatMoney(totals.amount)}
-                            note={`${formatNumber(students.length)} students`}
+                            note={`${formatNumber(inSection.length)} students`}
                         />
                         <Figure
                             label="Collected"
                             value={formatMoney(totals.paid)}
-                            note={`of ${formatMoney(totals.amount)} expected`}
+                            note={`of ${formatMoney(totals.amount)} invoiced`}
                             tone="success"
                         />
                         <Figure
@@ -165,29 +174,16 @@ export default function PaymentsManage({
                                                 value: (r) => r.section,
                                             },
                                             {
-                                                label: "Expected",
-                                                value: (r) => r.amount,
+                                                label: "Invoiced",
+                                                value: (r) => r.invoiced,
                                             },
                                             {
                                                 label: "Paid",
-                                                value: (r) => r.paid,
+                                                value: (r) => r.collected,
                                             },
                                             {
-                                                label: "Balance",
-                                                value: (r) => r.balance,
-                                            },
-                                            {
-                                                label: "Additional fees",
-                                                value: (r) => r.optional.amount,
-                                            },
-                                            {
-                                                label: "Additional paid",
-                                                value: (r) => r.optional.paid,
-                                            },
-                                            {
-                                                label: "Additional balance",
-                                                value: (r) =>
-                                                    r.optional.balance,
+                                                label: "Student account balance",
+                                                value: (r) => r.owed,
                                             },
                                         ],
                                         rows,
@@ -215,8 +211,8 @@ export default function PaymentsManage({
                                 value={status === "all" ? "" : status}
                                 onChange={(v) => setStatus(v || "all")}
                                 clearable
-                                clearLabel={`All students · ${students.length}`}
-                                placeholder={`All students · ${students.length}`}
+                                clearLabel={`All students · ${inSection.length}`}
+                                placeholder={`All students · ${inSection.length}`}
                                 options={[
                                     {
                                         value: "owing",
@@ -228,6 +224,18 @@ export default function PaymentsManage({
                                     },
                                 ]}
                             />
+                            {sections.length > 1 && (
+                                <Select
+                                    size="sm"
+                                    className="w-52"
+                                    value={section}
+                                    onChange={(v) => setSection(v || "")}
+                                    clearable
+                                    clearLabel="All sections"
+                                    placeholder="All sections"
+                                    options={sections.map((x) => ({ value: x, label: x }))}
+                                />
+                            )}
                         </div>
                         {rows.length ? (
                             <>
@@ -242,16 +250,10 @@ export default function PaymentsManage({
                                                     Section
                                                 </th>
                                                 <th className="h-9 px-3 text-right">
-                                                    Expected
+                                                    Invoiced
                                                 </th>
                                                 <th className="h-9 px-3 text-right">
-                                                    Paid
-                                                </th>
-                                                <th className="h-9 px-3 text-right">
-                                                    Balance
-                                                </th>
-                                                <th className="hidden h-9 px-3 text-right md:table-cell">
-                                                    Additional due
+                                                    Student account balance
                                                 </th>
                                                 <th className="hidden h-9 w-40 px-3 lg:table-cell">
                                                     Progress
@@ -290,48 +292,28 @@ export default function PaymentsManage({
                                                         {s.section}
                                                     </td>
                                                     <td className="px-3 text-right">
-                                                        {s.items ? (
-                                                            formatMoney(
-                                                                s.amount,
-                                                            )
+                                                        {s.billed ? (
+                                                            formatMoney(s.invoiced)
                                                         ) : (
                                                             <span className="text-fg-subtle">
                                                                 No fees
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 text-right text-success-fg">
-                                                        {formatMoney(s.paid)}
-                                                    </td>
-                                                    <td
-                                                        className={cn(
-                                                            "px-3 text-right font-medium",
-                                                            s.balance > 0 &&
-                                                                "text-danger-fg",
-                                                        )}
-                                                    >
-                                                        {formatMoney(s.balance)}
-                                                    </td>
-                                                    <td
-                                                        className={cn(
-                                                            "hidden px-3 text-right md:table-cell",
-                                                            s.optional.balance >
-                                                                0
-                                                                ? "text-danger-fg"
-                                                                : "text-fg-subtle",
-                                                        )}
-                                                    >
-                                                        {s.optional.amount
-                                                            ? formatMoney(
-                                                                  s.optional
-                                                                      .balance,
-                                                              )
-                                                            : "—"}
+                                                    <td className="px-3 text-right">
+                                                        <span
+                                                            className={cn(
+                                                                "inline-flex rounded-md px-2 py-0.5 text-sm font-semibold text-white",
+                                                                s.owed > 0 ? "bg-danger" : "bg-success",
+                                                            )}
+                                                        >
+                                                            GHS {formatMoney(s.owed)}
+                                                        </span>
                                                     </td>
                                                     <td className="hidden px-3 lg:table-cell">
                                                         <Meter
-                                                            value={s.paid}
-                                                            max={s.amount}
+                                                            value={s.collected}
+                                                            max={s.invoiced}
                                                         />
                                                     </td>
                                                     <td className="px-4 text-right">
@@ -344,7 +326,7 @@ export default function PaymentsManage({
                                                                     s.invoice_url
                                                                 }
                                                             >
-                                                                {s.balance > 0
+                                                                {s.owed > 0
                                                                     ? "Record payment"
                                                                     : "View"}
                                                                 <ArrowRight />
@@ -455,6 +437,64 @@ function SendAllBills({ url }) {
                         </p>
                     )}
                 </div>
+            </Modal>
+        </>
+    );
+}
+
+/** The fees reminder now, to the parents of every student who owes (SMS and email). */
+function SendReminders({ url }) {
+    const [open, setOpen] = useState(false);
+    const [progress, setProgress] = useState(null);
+    const run = async () => {
+        let offset = 0;
+        const sum = { owing: 0, sent: 0, held: 0, total: 0 };
+        setProgress({ ...sum, next: 0 });
+        for (;;) {
+            const r = await submitForm(url, { offset });
+            if (!r.ok) {
+                toast.error(r.message);
+                break;
+            }
+            const d = r.data;
+            sum.owing += d.owing;
+            sum.sent += d.sent;
+            sum.held += d.held;
+            sum.total = d.total;
+            setProgress({ ...sum, next: d.next });
+            if (d.done) {
+                toast.success(`Reminders sent to the parents of ${sum.sent} of ${sum.owing} students who owe${sum.held ? ` (${sum.held} not sent: no contact or demo mode)` : ''}.`);
+                break;
+            }
+            offset = d.next;
+        }
+        setProgress(null);
+        setOpen(false);
+    };
+    const busy = progress !== null;
+    return (
+        <>
+            <Button onClick={() => setOpen(true)}>Send fee reminders</Button>
+            <Modal
+                open={open}
+                onOpenChange={(o) => !busy && setOpen(o)}
+                title="Send fee reminders now?"
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+                            Cancel
+                        </Button>
+                        <Button variant="primary" onClick={run} loading={busy}>
+                            Send
+                        </Button>
+                    </>
+                }
+            >
+                {busy && (
+                    <p className="tabular mt-3 text-sm text-fg-muted">
+                        {progress.next} / {progress.total || '…'}
+                    </p>
+                )}
             </Modal>
         </>
     );

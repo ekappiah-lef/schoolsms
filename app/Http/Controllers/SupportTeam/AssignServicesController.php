@@ -46,7 +46,8 @@ class AssignServicesController extends Controller
             'catalogue' => Fees::catalogue(),
             'discounts' => Fees::discountOptions(),
             'direct' => ['year' => $year, 'term' => Fees::termNow($year), 'years' => $this->directYears($year)],
-            'urls' => ['self' => route('finance.assign'), 'save' => route('finance.assign.save'), 'direct' => route('finance.assign.direct')],
+            'schoolFees' => $sr ? $this->schoolFeesFor($sr, $year) : [],
+            'urls' => ['self' => route('finance.assign'), 'save' => route('finance.assign.save'), 'direct' => route('finance.assign.direct'), 'schoolFee' => route('finance.assign.school_fee')],
         ]);
     }
 
@@ -85,6 +86,47 @@ class AssignServicesController extends Controller
         \App\Support\ClearEnroll::studentChanged((int) $sr->user_id);
 
         return Qs::json('Billed.', true);
+    }
+
+    /** The school fees of the student's class this year, and whether each is billed to them (a cancelled one can be billed again). */
+    protected function schoolFeesFor(StudentRecord $sr, string $year): array
+    {
+        return \App\Models\Payment::where('year', $year)->where(function ($q) use ($sr) { $q->where('my_class_id', $sr->my_class_id)->orWhereNull('my_class_id'); })
+            ->where('student_category', '!=', 'opening')->orderBy('term')->orderBy('title')->get()
+            ->map(function ($p) use ($sr) {
+                return ['id' => (string) $p->id, 'title' => $p->title.($p->term ? ' · Term '.$p->term : ''), 'amount' => (float) $p->amount,
+                    'billed' => \App\Models\PaymentRecord::where(['student_id' => $sr->user_id, 'payment_id' => $p->id, 'year' => $p->year])->exists()];
+            })->values()->all();
+    }
+
+    /**
+     * Bill a school fee to a student by hand (e.g. after cancelling one billed wrongly): the amount and discount
+     * as entered, kept as set (not recalculated from the fee). Payments are then recorded as usual.
+     */
+    public function schoolFee(Request $req)
+    {
+        $d = $req->validate(['payment_id' => 'required|integer', 'amount' => 'required|numeric|min:0.01|max:1000000', 'discount' => 'nullable|numeric|min:0|max:1000000'],
+            [], ['payment_id' => 'School fee']);
+        $sr = StudentRecord::where(['user_id' => (int) Qs::decodeHash((string) $req->input('student')), 'grad' => 0])->first();
+        if (!$sr) return Qs::json('Choose a student.', false);
+        $year = Qs::getCurrentSession();
+        $p = \App\Models\Payment::where('year', $year)->where('student_category', '!=', 'opening')
+            ->where(function ($q) use ($sr) { $q->where('my_class_id', $sr->my_class_id)->orWhereNull('my_class_id'); })->find((int) $d['payment_id']);
+        if (!$p) return Qs::json('Choose one of the class\'s school fees.', false);
+        if (\App\Models\PaymentRecord::where(['student_id' => $sr->user_id, 'payment_id' => $p->id, 'year' => $year])->exists()) {
+            return Qs::json('This school fee is already billed to the student. Cancel it first to bill it again.', false);
+        }
+        $amount = \App\Support\Money::r($d['amount']);
+        $discount = min(\App\Support\Money::r($d['discount'] ?? 0), $amount);
+        DB::transaction(function () use ($sr, $p, $year, $amount, $discount) {
+            DB::table('cancelled_bills')->where(['student_id' => $sr->user_id, 'payment_id' => $p->id, 'year' => $year])->delete();
+            \App\Models\PaymentRecord::create(['student_id' => $sr->user_id, 'payment_id' => $p->id, 'year' => $year, 'ref_no' => mt_rand(100000, 99999999),
+                'amount' => $amount, 'discount' => $discount, 'discount_fixed' => true, 'amt_paid' => 0, 'balance' => $amount - $discount, 'paid' => $amount - $discount <= 0 ? 1 : 0]);
+        });
+        \App\Support\BillCancel::forget();
+        \App\Support\ClearEnroll::studentChanged((int) $sr->user_id);
+
+        return Qs::json('Billed '.$p->title.' to '.optional($sr->user)->name.'.', true);
     }
 
     /** A direct bill entered by mistake: removed only while nothing has been paid on it. */

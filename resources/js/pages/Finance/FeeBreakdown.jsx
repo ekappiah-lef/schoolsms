@@ -267,7 +267,9 @@ const signed = (v) => (v < 0 ? `−${formatMoney(Math.abs(v))}` : formatMoney(v)
 function ItemTable({ item, rows, label }) {
     const [q, setQ] = useState("");
     const [cls, setCls] = useState("");
+    const [sec, setSec] = useState("");
     const [status, setStatus] = useState("all");
+    const sections = useMemo(() => [...new Set(rows.filter((r) => r.class === cls).map((r) => r.section).filter(Boolean))].sort(), [rows, cls]);
 
     const classes = useMemo(
         () =>
@@ -287,13 +289,14 @@ function ItemTable({ item, rows, label }) {
             )
                 return false;
             if (cls && r.class !== cls) return false;
+            if (sec && r.section !== sec) return false;
             if (status === "paid" && r.balance > 0) return false;
             if (status === "part" && !(r.paid > 0 && r.balance > 0))
                 return false;
             if (status === "unpaid" && r.paid > 0) return false;
             return true;
         });
-    }, [rows, q, cls, status]);
+    }, [rows, q, cls, sec, status]);
     const totals = filtered.reduce(
         (a, r) => ({
             amount: a.amount + r.amount,
@@ -312,6 +315,7 @@ function ItemTable({ item, rows, label }) {
                 { label: "Student", value: (r) => r.student },
                 { label: "Admission no.", value: (r) => r.adm_no },
                 { label: "Class", value: (r) => r.class },
+                { label: "Section", value: (r) => r.section },
                 { label: "Parent", value: (r) => r.parent },
                 { label: "Parent phone", value: (r) => r.parent_phone },
                 { label: "Bill", value: (r) => r.fee },
@@ -337,12 +341,27 @@ function ItemTable({ item, rows, label }) {
                     size="sm"
                     className="w-40"
                     value={cls}
-                    onChange={setCls}
+                    onChange={(v) => {
+                        setCls(v);
+                        setSec("");
+                    }}
                     options={classes}
                     clearable
                     clearLabel="All classes"
                     placeholder="All classes"
                 />
+                {cls && sections.length > 1 && (
+                    <Select
+                        size="sm"
+                        className="w-48"
+                        value={sec}
+                        onChange={(v) => setSec(v || "")}
+                        options={sections.map((x) => ({ value: x, label: x }))}
+                        clearable
+                        clearLabel="All sections"
+                        placeholder="All sections"
+                    />
+                )}
                 <Select
                     size="sm"
                     className="w-40"

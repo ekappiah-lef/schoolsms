@@ -17,7 +17,7 @@ import { submitForm } from '@/lib/http';
 /** Pick a student and give them feeding, bus or extra-curricular (AssignServicesController). */
 const TERMS = { 1: '1st term', 2: '2nd term', 3: '3rd term' };
 
-export default function AssignServices({ session, students, student, catalogue, discounts, direct, urls }) {
+export default function AssignServices({ session, students, student, catalogue, discounts, direct, schoolFees = [], urls }) {
     const [billYear, setBillYear] = useState(direct.year);
     const [billTerm, setBillTerm] = useState(String(direct.term));
     const [label, setLabel] = useState('');
@@ -38,6 +38,32 @@ export default function AssignServices({ session, students, student, catalogue, 
     const billDirect = async () => {
         setDirectBusy(true);
         finish(await submitForm(urls.direct, { student: student.id, label, amount, year: billYear, term: billTerm }));
+    };
+    const [feeId, setFeeId] = useState('');
+    const [feeAmount, setFeeAmount] = useState('');
+    const [feeDiscount, setFeeDiscount] = useState('');
+    const [confirmFee, setConfirmFee] = useState(false);
+    const fee = schoolFees.find((f) => f.id === feeId);
+    const pickFee = (v) => {
+        setFeeId(v ?? '');
+        const f = schoolFees.find((x) => x.id === v);
+        setFeeAmount(f ? String(f.amount) : '');
+        setFeeDiscount('');
+    };
+    const billFee = async () => {
+        setDirectBusy(true);
+        const r = await submitForm(urls.schoolFee, { student: student.id, payment_id: feeId, amount: feeAmount, discount: feeDiscount || 0 });
+        setDirectBusy(false);
+        setConfirmFee(false);
+        if (r.ok) {
+            toast.success(r.message);
+            setFeeId('');
+            setFeeAmount('');
+            setFeeDiscount('');
+            router.reload({ only: ['schoolFees'], preserveScroll: true });
+        } else {
+            toast.error(Object.values(r.errors ?? {})[0] ?? r.message);
+        }
     };
     const [term, setTerm] = useState('next');
     const servicesFor = (t) => ({ ...EMPTY_SERVICES, ...((t === 'next' ? student?.next_services : student?.services) ?? {}) });
@@ -99,7 +125,11 @@ export default function AssignServices({ session, students, student, catalogue, 
                         }
                         footer={
                             <div className="flex justify-end">
-                                {term === 'direct' ? (
+                                {term === 'fees' ? (
+                                    <Button variant="primary" disabled={!fee || !(Number(feeAmount) > 0)} onClick={() => setConfirmFee(true)}>
+                                        Bill school fees
+                                    </Button>
+                                ) : term === 'direct' ? (
                                     <Button variant="primary" disabled={!label.trim() || !(Number(amount) > 0)} onClick={() => setConfirmBill(true)}>
                                         Bill
                                     </Button>
@@ -111,7 +141,7 @@ export default function AssignServices({ session, students, student, catalogue, 
                             </div>
                         }
                     >
-                        <div className={cn('mb-6 grid gap-4 sm:grid-cols-2', term === 'direct' && 'hidden')}>
+                        <div className={cn('mb-6 grid gap-4 sm:grid-cols-2', (term === 'direct' || term === 'fees') && 'hidden')}>
                             <FormField label="Discount">
                                 <Select value={discount} onChange={(v) => setDiscount(v ?? '')} options={(discounts ?? []).map(option)} clearable clearLabel="No discount" placeholder="No discount" />
                             </FormField>
@@ -121,7 +151,7 @@ export default function AssignServices({ session, students, student, catalogue, 
                             </label>
                         </div>
                         <div className="mb-6 inline-flex rounded-lg bg-muted p-1">
-                            {[['next', 'Next term'], ['current', 'This term'], ['direct', 'Bill direct']].map(([v, label]) => (
+                            {[['next', 'Next term'], ['current', 'This term'], ['direct', 'Bill direct'], ['fees', 'School fees']].map(([v, label]) => (
                                 <button
                                     key={v}
                                     type="button"
@@ -132,7 +162,24 @@ export default function AssignServices({ session, students, student, catalogue, 
                                 </button>
                             ))}
                         </div>
-                        {term === 'direct' ? (
+                        {term === 'fees' ? (
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                <FormField label="School fee" className="sm:col-span-3">
+                                    <Select
+                                        value={feeId}
+                                        onChange={pickFee}
+                                        options={schoolFees.map((f) => ({ value: f.id, label: f.billed ? `${f.title} (already billed)` : f.title, disabled: f.billed }))}
+                                        placeholder="Choose a school fee"
+                                    />
+                                </FormField>
+                                <FormField label="Amount">
+                                    <Input {...moneyInput} value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} />
+                                </FormField>
+                                <FormField label="Discount">
+                                    <Input {...moneyInput} value={feeDiscount} onChange={(e) => setFeeDiscount(e.target.value)} />
+                                </FormField>
+                            </div>
+                        ) : term === 'direct' ? (
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <FormField label="Reason">
                                     <Input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
@@ -163,6 +210,16 @@ export default function AssignServices({ session, students, student, catalogue, 
                 tone="primary"
                 loading={directBusy}
                 onConfirm={billDirect}
+            />
+            <ConfirmDialog
+                open={confirmFee}
+                onOpenChange={(o) => !directBusy && setConfirmFee(o)}
+                title={`Bill ${student?.name ?? ''} GHS ${formatMoney(Math.max((Number(feeAmount) || 0) - (Number(feeDiscount) || 0), 0))}?`}
+                description={fee ? `${fee.title}${Number(feeDiscount) > 0 ? ` · GHS ${formatMoney(Number(feeAmount) || 0)} less GHS ${formatMoney(Number(feeDiscount))} discount` : ''}` : undefined}
+                confirmLabel="Bill school fees"
+                tone="primary"
+                loading={directBusy}
+                onConfirm={billFee}
             />
         </>
     );
