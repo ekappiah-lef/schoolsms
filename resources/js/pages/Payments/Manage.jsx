@@ -303,7 +303,7 @@ export default function PaymentsManage({
                                                     <td className="px-3 text-right">
                                                         <span
                                                             className={cn(
-                                                                "inline-flex rounded-md px-2 py-0.5 text-sm font-semibold text-white",
+                                                                "inline-flex items-center rounded-md px-2.5 py-1 text-sm font-medium tabular-nums text-white antialiased",
                                                                 s.owed > 0 ? "bg-danger" : "bg-success",
                                                             )}
                                                         >
