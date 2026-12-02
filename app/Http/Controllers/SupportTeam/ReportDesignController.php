@@ -31,25 +31,48 @@ class ReportDesignController extends Controller
     protected function types()
     {
         $q = DB::table('class_types')->orderBy('id');
-        if (Qs::userIsTeacher()) {
-            $q->whereIn('id', DB::table('my_classes')->whereIn('id', DB::table('sections')->whereIn('id', TeacherScope::ownSectionIds())->pluck('my_class_id'))->pluck('class_type_id'));
+        $mine = Qs::userIsTeacher() ? DB::table('sections')->whereIn('id', TeacherScope::ownSectionIds())->pluck('my_class_id') : null;
+        if ($mine !== null) {
+            $q->whereIn('id', DB::table('my_classes')->whereIn('id', $mine)->pluck('class_type_id'));
         }
+        $types = $q->get(['id', 'name'])->map(function ($t) { return (object) ['id' => (string) $t->id, 'name' => $t->name, 'type_id' => (int) $t->id, 'own' => null]; });
+
+        // A design of some classes only comes right after their class type ("PRESCHOOL · RECEPTION").
+        $own = ReportTemplate::ownDesigns()->filter(function ($d) use ($mine) { return $mine === null || $mine->intersect($d->class_ids)->isNotEmpty(); });
+
+        return $types->flatMap(function ($t) use ($own) {
+            return $own->filter(function ($d) use ($t) { return (int) DB::table('my_classes')->whereIn('id', $d->class_ids)->value('class_type_id') === $t->type_id; })
+                ->map(function ($d) use ($t) { return (object) ['id' => 'c'.$d->id, 'name' => $t->name.' · '.$d->name, 'type_id' => $t->type_id, 'own' => $d]; })
+                ->prepend($t)->values();
+        })->values();
+    }
+
+    /** Classes a design is for: its own, or its class type's without those that have their own. */
+    protected function classesOf($type)
+    {
+        $q = DB::table('my_classes')->where('class_type_id', $type->type_id)->orderBy('name');
+        $type->own ? $q->whereIn('id', $type->own->class_ids) : $q->whereNotIn('id', ReportTemplate::ownDesigns()->flatMap(function ($d) { return $d->class_ids; })->all());
 
         return $q->get(['id', 'name']);
+    }
+
+    protected function templateOf($type): array
+    {
+        return $type->own ? ReportTemplate::filled($type->own->settings) : ReportTemplate::for($type->type_id);
     }
 
     public function index(Request $req)
     {
         $types = $this->types();
-        $type = $types->firstWhere('id', (int) $req->query('type')) ?? $types->first();
+        $type = $types->firstWhere('id', (string) $req->query('type')) ?? $types->first();
 
         return Inertia::render('Reports/Design', [
             'types' => $types->map(function ($t) { return ['id' => $t->id, 'name' => $t->name, 'url' => route('reports.design', ['type' => $t->id])]; })->values(),
             'type' => $type ? ['id' => $type->id, 'name' => $type->name] : null,
-            'template' => $type ? ReportTemplate::for($type->id) : null,
+            'template' => $type ? $this->templateOf($type) : null,
             'standard' => ReportTemplate::defaults(),
             'columns' => ReportTemplate::COLUMNS,
-            'classes' => $type ? DB::table('my_classes')->where('class_type_id', $type->id)->orderBy('name')->get(['id', 'name'])->map(function ($c) { return ['id' => $c->id, 'name' => $c->name]; })->values() : [],
+            'classes' => $type ? $this->classesOf($type)->map(function ($c) { return ['id' => $c->id, 'name' => $c->name]; })->values() : [],
             'defaultOptions' => \App\Support\Benchmarks::OPTIONS,
             'layouts' => ReportTemplate::detailedOn() ? ['detailed' => 'Detailed', 'benchmarks' => 'Benchmarks'] : null,
             'staff' => DB::table('users')->whereIn('user_type', ReportTemplate::headChoices())->orderBy('name')->get(['id', 'name'])->map(function ($u) { return ['id' => $u->id, 'name' => $u->name]; })->values(),
@@ -61,26 +84,28 @@ class ReportDesignController extends Controller
     public function save(Request $req, $type)
     {
         // Admins and the academic admin: any class type. A class teacher: the type of their own class.
-        if (!$this->types()->contains('id', (int) $type)) {
+        $t = $this->types()->firstWhere('id', (string) $type);
+        if (!$t) {
             return Qs::json(__('msg.denied'), false);
         }
-        ReportTemplate::save((int) $type, $this->clean($req));
+        $t->own ? ReportTemplate::saveOwn((int) $t->own->id, $this->clean($req)) : ReportTemplate::save($t->type_id, $this->clean($req));
 
-        return Qs::json('Report card design saved for '.DB::table('class_types')->where('id', $type)->value('name').'.');
+        return Qs::json('Report card design saved for '.$t->name.'.');
     }
 
     /** The real report sheet for a sample student, with the design being edited (saved or not). */
     public function preview(Request $req, $type)
     {
-        abort_unless($this->types()->contains('id', (int) $type), 403);
-        $tpl = $req->filled('template') ? $this->clean($req) : ReportTemplate::for((int) $type);
-        $ct = DB::table('class_types')->where('id', $type)->first();
-        $class = DB::table('my_classes')->where('class_type_id', $type)->orderBy('name')->first();
+        $t = $this->types()->firstWhere('id', (string) $type);
+        abort_unless($t, 403);
+        $tpl = $req->filled('template') ? $this->clean($req) : $this->templateOf($t);
+        $ct = DB::table('class_types')->where('id', $t->type_id)->first();
+        $class = $this->classesOf($t)->first();
         $subjects = $class ? DB::table('subjects')->where('my_class_id', $class->id)->orderBy('name')->get(['id', 'name', 'slug', 'category']) : collect();
         if ($subjects->isEmpty()) {
             $subjects = collect(['English Language', 'Mathematics', 'Integrated Science'])->map(function ($n, $i) { return (object) ['id' => $i + 1, 'name' => $n]; });
         }
-        $bands = \App\Helpers\Mk::getGradeList((int) $type)->sortByDesc('mark_from')->values();
+        $bands = \App\Helpers\Mk::getGradeList($t->type_id)->sortByDesc('mark_from')->values();
         $gradeFor = function ($total) use ($bands) {
             $g = $bands->first(function ($b) use ($total) { return $total >= $b->mark_from && $total <= $b->mark_to; });
             return $g ? (object) ['name' => $g->name, 'remark' => $g->remark] : (object) ['name' => 'B2', 'remark' => 'Very good'];

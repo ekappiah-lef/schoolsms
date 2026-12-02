@@ -58,7 +58,7 @@ class ReportRemarksController extends Controller
         $year = Qs::getCurrentSession();
         abort_unless(DB::table('exams')->where(['id' => (int) $exam, 'year' => $year])->exists(), 404);
         [$sr, $type] = $this->pupil($student);
-        $tpl = ReportTemplate::for($type);
+        $tpl = ReportTemplate::for($type, (int) $sr->my_class_id);
         [$statements, $assess, $fields] = self::parts($tpl, (int) $sr->my_class_id);
         $r = ExamRecord::where(['exam_id' => (int) $exam, 'student_id' => $sr->user_id, 'year' => $year])->first();
         $canWrite = self::canWrite((int) $sr->section_id);
@@ -101,7 +101,7 @@ class ReportRemarksController extends Controller
         if (!self::canWrite((int) $sr->section_id) || !DB::table('exams')->where(['id' => (int) $exam, 'year' => $year])->exists()) {
             return Qs::json('Only the class teacher can write remarks for this pupil.', false);
         }
-        $tpl = ReportTemplate::for($type);
+        $tpl = ReportTemplate::for($type, (int) $sr->my_class_id);
         [$statements, $assess, $fields] = self::parts($tpl, (int) $sr->my_class_id);
         $keep = function ($names, $in, $max) {
             $out = [];

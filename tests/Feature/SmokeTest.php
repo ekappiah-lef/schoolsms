@@ -482,6 +482,45 @@ class SmokeTest extends TestCase
         }
     }
 
+    public function testAClassCanHaveItsOwnReportDesignInsideItsClassType()
+    {
+        $class = \App\Models\MyClass::whereNotNull('class_type_id')->first();
+        $subject = $class ? \App\Models\Subject::where('my_class_id', $class->id)->first() : null;
+        if (!$class) return $this->assertTrue(true);
+        $admin = $this->user('super_admin');
+        $before = \App\Support\SchoolConfig::get('features');
+        $DB = \Illuminate\Support\Facades\DB::class;
+        $DB::beginTransaction();
+        try {
+            \App\Support\SchoolConfig::set('features', ['detailed_reports']);
+            $type = (int) $class->class_type_id;
+            $tpl = \App\Support\ReportTemplate::for($type);
+            $tpl['layout'] = 'benchmarks';
+            $tpl['benchmarks'] = ['all' => "# A\nMaths"];
+            \App\Support\ReportTemplate::save($type, $tpl);
+            $this->assertContains((int) $class->id, \App\Support\ReportTemplate::benchmarkClassIds());
+
+            $own = array_replace($tpl, ['layout' => 'detailed', 'title' => 'OWN DESIGN', 'benchmarks' => []]);
+            $id = $DB::table('report_templates')->insertGetId(['class_type_id' => null, 'name' => 'OWN', 'class_ids' => json_encode([(int) $class->id]), 'settings' => json_encode($own), 'created_at' => now(), 'updated_at' => now()]);
+            $this->assertNotContains((int) $class->id, \App\Support\ReportTemplate::benchmarkClassIds());
+            $this->assertSame('OWN DESIGN', \App\Support\ReportTemplate::for($type, (int) $class->id)['title']);
+            $this->assertSame('benchmarks', \App\Support\ReportTemplate::for($type)['layout']);
+
+            // Its own tab on the design page, after the class type; saved and previewed on its own.
+            $props = $this->actingAs($admin)->get(route('reports.design', ['type' => 'c'.$id]))->assertOk()->viewData('page')['props'];
+            $this->assertSame('c'.$id, $props['type']['id']);
+            $this->assertSame([(int) $class->id], collect($props['classes'])->pluck('id')->map(function ($v) { return (int) $v; })->all());
+            $this->actingAs($admin)->postJson(route('reports.design.save', 'c'.$id), ['template' => json_encode(array_replace($own, ['title' => 'OWN EDITED']))])->assertJson(['ok' => true]);
+            $this->assertSame('OWN EDITED', \App\Support\ReportTemplate::for($type, (int) $class->id)['title']);
+            $this->assertNotSame('OWN EDITED', \App\Support\ReportTemplate::for($type)['title']);
+            $this->actingAs($admin)->get(route('reports.design.preview', 'c'.$id))->assertOk()->assertSee('Sample Student');
+            $this->actingAs($admin)->get(route('reports.design.preview', $type))->assertOk();
+        } finally {
+            $DB::rollBack();
+            \App\Support\SchoolConfig::set('features', $before);
+        }
+    }
+
     public function testStudentNamesAreSavedInTitleCase()
     {
         $this->assertSame('Afia Biama Osei Boateng', \App\Helpers\Qs::properName('AFIA BIAMA  osei boateng '));

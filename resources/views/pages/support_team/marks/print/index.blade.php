@@ -12,7 +12,7 @@
     $logoSrc = $img($s['logo'] ?? null);
     $photoSrc = $img($sr->user->photo);
     // Report-card design for this class type.
-    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id);
+    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id, (int) optional($my_class ?? null)->id);
 @endphp
 <html>
 <head>

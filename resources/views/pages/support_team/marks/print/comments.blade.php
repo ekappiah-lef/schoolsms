@@ -1,7 +1,7 @@
 @php
     $nextFees = $nextFees ?? null;
     $attendance = $attendance ?? null;
-    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id);
+    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id, (int) optional($my_class ?? null)->id);
     $cm = $tpl['comments'];
 @endphp
 <div>

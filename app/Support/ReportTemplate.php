@@ -86,15 +86,49 @@ class ReportTemplate
         $types = \App\Models\MyClass::distinct()->pluck('class_type_id')->filter()->filter(function ($t) {
             return (self::for((int) $t)['layout'] ?? '') === 'benchmarks';
         })->all();
+        $ids = \App\Models\MyClass::whereIn('class_type_id', $types)->pluck('id')->map(function ($id) { return (int) $id; })->all();
+        foreach (self::ownDesigns() as $d) {
+            $ids = ($d->settings['layout'] ?? '') === 'benchmarks' ? array_merge($ids, $d->class_ids) : array_diff($ids, $d->class_ids);
+        }
 
-        return \App\Models\MyClass::whereIn('class_type_id', $types)->pluck('id')->map(function ($id) { return (int) $id; })->all();
+        return array_values(array_unique($ids));
     }
 
-    /** The design for a class type: what was saved, with anything missing filled from the defaults. */
-    public static function for(?int $classTypeId): array
+    /** Designs that belong to some classes only (e.g. Reception inside Preschool): id, name, class_ids, settings. */
+    public static function ownDesigns()
     {
+        return DB::table('report_templates')->whereNull('class_type_id')->whereNotNull('class_ids')->orderBy('id')->get(['id', 'name', 'class_ids', 'settings'])
+            ->map(function ($d) {
+                $d->class_ids = array_map('intval', (array) json_decode($d->class_ids, true));
+                $d->settings = (array) json_decode($d->settings, true);
+                return $d;
+            });
+    }
+
+    public static function ownDesign(int $id)
+    {
+        return self::ownDesigns()->firstWhere('id', $id);
+    }
+
+    /** A class's own design, if it has one. */
+    public static function ownDesignOf(int $classId)
+    {
+        return self::ownDesigns()->first(function ($d) use ($classId) { return in_array($classId, $d->class_ids, true); });
+    }
+
+    /** The design for a class (its own, else its class type's): what was saved, with anything missing filled from the defaults. */
+    public static function for(?int $classTypeId, ?int $classId = null): array
+    {
+        $own = $classId ? self::ownDesignOf($classId) : null;
+        if ($own) return self::filled($own->settings);
         $saved = $classTypeId ? DB::table('report_templates')->where('class_type_id', $classTypeId)->value('settings') : null;
-        $t = array_replace(self::defaults(), $saved ? (array) json_decode($saved, true) : []);
+
+        return self::filled($saved ? (array) json_decode($saved, true) : []);
+    }
+
+    public static function filled(array $saved): array
+    {
+        $t = array_replace(self::defaults(), $saved);
         $defaultCols = collect(self::defaults()['columns']);
         // keep every known column, in the saved order, adding any new ones at the end
         $known = collect($t['columns'])->keyBy('key');
@@ -117,10 +151,15 @@ class ReportTemplate
         ]);
     }
 
-    /** Rating items for a group (af / ps) of a class type, in the order ratings are stored. */
-    public static function items(?int $classTypeId, string $group): array
+    public static function saveOwn(int $id, array $t): void
     {
-        $g = collect(self::for($classTypeId)['groups'])->firstWhere('key', $group);
+        DB::table('report_templates')->where('id', $id)->whereNull('class_type_id')->update(['settings' => json_encode($t), 'updated_by' => Auth::id(), 'updated_at' => now()]);
+    }
+
+    /** Rating items for a group (af / ps) of a class, in the order ratings are stored. */
+    public static function items(?int $classTypeId, string $group, ?int $classId = null): array
+    {
+        $g = collect(self::for($classTypeId, $classId)['groups'])->firstWhere('key', $group);
 
         return $g && ($g['show'] ?? true) ? array_values($g['items'] ?? []) : [];
     }

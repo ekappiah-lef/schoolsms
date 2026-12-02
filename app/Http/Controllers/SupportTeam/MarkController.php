@@ -147,8 +147,9 @@ class MarkController extends Controller
         $ratings = function ($csv, $n) { $v = $csv ? explode(',', $csv) : []; return array_map(function ($i) use ($v) { return isset($v[$i]) && $v[$i] !== '' ? (int) $v[$i] : null; }, range(0, max($n - 1, -1))); };
         // Rating items come from the report-card design of the student's class type.
         $ctId = optional($d['class_type'])->id;
-        $af = collect(\App\Support\ReportTemplate::items($ctId, 'af'));
-        $ps = collect(\App\Support\ReportTemplate::items($ctId, 'ps'));
+        $clsId = (int) optional($d['my_class'])->id;
+        $af = collect(\App\Support\ReportTemplate::items($ctId, 'af', $clsId));
+        $ps = collect(\App\Support\ReportTemplate::items($ctId, 'ps', $clsId));
 
         $exams = [];
         foreach ($d['exams']->sortBy('term') as $ex) {
@@ -195,8 +196,8 @@ class MarkController extends Controller
             'skills' => ['af' => $af, 'ps' => $ps],
             'canComment' => Qs::userIsTeamSAT(),
             'canHeadComment' => Qs::userIsAcademicLead(),
-            'assessmentNames' => \App\Support\ReportTemplate::for($ctId)['assessments'] ?? [],
-            'extraFields' => collect(['conduct', 'interests'])->filter(function ($k) use ($ctId) { return !empty(\App\Support\ReportTemplate::for($ctId)['comments'][$k]); })->mapWithKeys(function ($k) use ($ctId) { return [$k => \App\Support\ReportTemplate::for($ctId)['comments'][$k.'_label']]; }),
+            'assessmentNames' => \App\Support\ReportTemplate::for($ctId, $clsId)['assessments'] ?? [],
+            'extraFields' => collect(['conduct', 'interests'])->filter(function ($k) use ($ctId, $clsId) { return !empty(\App\Support\ReportTemplate::for($ctId, $clsId)['comments'][$k]); })->mapWithKeys(function ($k) use ($ctId, $clsId) { return [$k => \App\Support\ReportTemplate::for($ctId, $clsId)['comments'][$k.'_label']]; }),
         ];
     }
 
@@ -253,7 +254,7 @@ class MarkController extends Controller
         $d['nextFees'] = $sr ? \App\Support\Fees::nextTermFees($sr, $year, (int) $exam->term) : null;
 
         // The report-card design for this class type, and attendance for the exam's term.
-        $d['tpl'] = \App\Support\ReportTemplate::for(optional($d['class_type'])->id);
+        $d['tpl'] = \App\Support\ReportTemplate::for(optional($d['class_type'])->id, (int) $mc->id);
         $detailed = in_array($d['tpl']['layout'] ?? 'standard', ['detailed', 'benchmarks'], true);
         $d['extra'] = $detailed ? \App\Support\ReportCard::extras($exr, $sr, $exam, $year) : [];
         $d['attendance'] = null;
@@ -656,7 +657,7 @@ class MarkController extends Controller
         if ($req->has('assessments')) {
             // Only the written assessments in the design of the student's class type, each up to 1000 characters.
             $exr = \App\Models\ExamRecord::find($exr_id);
-            $names = \App\Support\ReportTemplate::for(optional($this->my_class->findTypeByClass(optional($exr)->my_class_id))->id)['assessments'] ?? [];
+            $names = \App\Support\ReportTemplate::for(optional($this->my_class->findTypeByClass(optional($exr)->my_class_id))->id, (int) optional($exr)->my_class_id)['assessments'] ?? [];
             $in = (array) json_decode((string) $req->input('assessments'), true);
             $kept = (array) json_decode((string) optional($exr)->assessments, true);
             foreach ($names as $n) if (array_key_exists($n, $in)) $kept[$n] = mb_substr(trim((string) $in[$n]), 0, 1000);

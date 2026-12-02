@@ -88,7 +88,7 @@ class ActivityLog
             } elseif ($k === 'section') { $parts[] = 'Section '.$name('sections', $v);
             } elseif ($k === 'subject') { $parts[] = 'Subject '.$name('subjects', $v);
             } elseif ($k === 'group') { $parts[] = ucfirst(str_replace('extracurricular', 'Extra-curricular', $v));
-            } elseif ($k === 'type' && strpos((string) $route, 'reports.') === 0) { $parts[] = 'Class type '.$name('class_types', $v);
+            } elseif ($k === 'type' && strpos((string) $route, 'reports.') === 0) { $parts[] = $v && $v[0] === 'c' ? 'Design '.DB::table('report_templates')->where('id', (int) substr($v, 1))->value('name') : 'Class type '.$name('class_types', $v);
             }
         }
 

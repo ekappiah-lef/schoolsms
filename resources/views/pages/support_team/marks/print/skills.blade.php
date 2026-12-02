@@ -1,5 +1,5 @@
 @php
-    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id);
+    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id, (int) optional($my_class ?? null)->id);
     $groups = collect($tpl['groups'])->filter(function ($g) { return ($g['show'] ?? true) && count($g['items'] ?? []); })->values();
 @endphp
 @if($groups->count() || ($tpl['key']['show'] && count($tpl['key']['scale'])))

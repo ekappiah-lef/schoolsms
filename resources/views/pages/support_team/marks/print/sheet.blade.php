@@ -1,6 +1,6 @@
 @php
     // Report-card design for this class type (App\Support\ReportTemplate).
-    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id);
+    $tpl = $tpl ?? \App\Support\ReportTemplate::for(optional($class_type)->id, (int) optional($my_class ?? null)->id);
     $cols = collect($tpl['columns'])->where('show', true)->values();
     $ca = $cols->whereIn('key', ['ca1', 'ca2', 'ca_total'])->values();
     $other = $cols->whereNotIn('key', ['ca1', 'ca2', 'ca_total'])->values();
