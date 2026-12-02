@@ -28,6 +28,11 @@ class TimeTableController extends Controller
         $this->exam = $exam;
         $this->year = Qs::getCurrentSession();
 
+        // Schools with timetables_staff_only: not for parents and students.
+        $this->middleware(function ($req, $next) {
+            return self::hiddenFromUser() ? redirect()->route('dashboard')->with('pop_error', __('msg.denied')) : $next($req);
+        });
+
         // A department head builds the timetables of their department's classes only.
         $this->middleware(function ($req, $next) {
             $ids = self::editableClassIds();
@@ -47,6 +52,12 @@ class TimeTableController extends Controller
             }
             return $next($req);
         })->only(['manage', 'store_record', 'edit_record', 'update_record', 'store', 'update', 'delete', 'store_time_slot', 'use_time_slot', 'edit_time_slot', 'delete_time_slot', 'update_time_slot']);
+    }
+
+    /** Timetables are kept from this user (a parent or student where timetables_staff_only is on). */
+    public static function hiddenFromUser(): bool
+    {
+        return (Qs::userIsParent() || Qs::userIsStudent()) && \App\Support\School::has('timetables_staff_only');
     }
 
     /** Classes whose timetables the user may build: null for the academic leads (all), a department head's department classes. */

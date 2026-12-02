@@ -167,7 +167,7 @@ class HomeController extends Controller
                 'links' => [
                     'profile' => route('students.show', Qs::hash($sr->id)),
                     'marksheet' => route('marks.year_selector', Qs::hash($user->id)),
-                    'timetables' => route('tt.index'),
+                    'timetables' => \App\Http\Controllers\SupportTeam\TimeTableController::hiddenFromUser() ? null : route('tt.index'),
                 ],
             ];
         }

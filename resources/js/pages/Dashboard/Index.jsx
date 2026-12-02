@@ -943,12 +943,14 @@ function StudentSection({ student }) {
                             Profile
                         </Link>
                     </Button>
-                    <Button asChild>
-                        <a href={student.links.timetables}>
-                            <CalendarDays />
-                            Timetable
-                        </a>
-                    </Button>
+                    {student.links.timetables && (
+                        <Button asChild>
+                            <a href={student.links.timetables}>
+                                <CalendarDays />
+                                Timetable
+                            </a>
+                        </Button>
+                    )}
                     <Button variant="primary" asChild>
                         <a href={student.links.marksheet}>
                             <ScrollText />

@@ -85,7 +85,7 @@ class Navigation
             ]);
         }
 
-        if (Qs::userIsAcademic()) {
+        if (Qs::userIsAcademic() && !\App\Http\Controllers\SupportTeam\TimeTableController::hiddenFromUser()) {
             $academics[] = self::item('Timetables', 'calendar-clock', 'tt.index', ['tt.index', 'ttr.edit', 'ttr.show', 'ttr.manage']);
         }
 
@@ -97,7 +97,9 @@ class Navigation
             $academics[] = self::item('My children', 'users', 'my_children');
             $academics[] = self::item('Statement', 'receipt', 'my_children.statement');
             // Only their children's classes are listed (TimeTableController::visibleClassIds).
-            $academics[] = self::item('Timetables', 'calendar-clock', 'tt.index', ['tt.index', 'ttr.show']);
+            if (!\App\Http\Controllers\SupportTeam\TimeTableController::hiddenFromUser()) {
+                $academics[] = self::item('Timetables', 'calendar-clock', 'tt.index', ['tt.index', 'ttr.show']);
+            }
         }
 
         if (Qs::userIsTeamSA()) {

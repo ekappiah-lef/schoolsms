@@ -456,6 +456,30 @@ class SmokeTest extends TestCase
         }
     }
 
+    public function testTimetablesCanBeKeptFromParentsAndStudents()
+    {
+        $users = \App\User::whereIn('user_type', ['parent', 'student'])->get()->unique('user_type');
+        $before = \App\Support\SchoolConfig::get('features');
+        \Illuminate\Support\Facades\DB::beginTransaction();
+        try {
+            $ttr = \App\Models\TimeTableRecord::create(['name' => 'Staff only test', 'my_class_id' => \App\Models\MyClass::value('id'), 'year' => \App\Helpers\Qs::getCurrentSession()]);
+            $labels = function () { return collect(\App\Support\Navigation::build())->flatMap(function ($s) { return collect($s['items'] ?? [])->pluck('label'); })->all(); };
+            foreach ($users as $u) {
+                $this->actingAs($u);
+                \App\Support\SchoolConfig::set('features', []);
+                $this->assertContains('Timetables', $labels());
+                \App\Support\SchoolConfig::set('features', ['timetables_staff_only']);
+                $this->assertNotContains('Timetables', $labels());
+                foreach ([route('tt.index'), route('ttr.show', $ttr->id), route('ttr.print', $ttr->id)] as $url) $this->get($url)->assertRedirect(route('dashboard'));
+                $this->get(route('dashboard'))->assertOk();
+            }
+            $this->actingAs($this->user('teacher'))->get(route('tt.index'))->assertOk();
+        } finally {
+            \Illuminate\Support\Facades\DB::rollBack();
+            \App\Support\SchoolConfig::set('features', $before);
+        }
+    }
+
     public function testStudentNamesAreSavedInTitleCase()
     {
         $this->assertSame('Afia Biama Osei Boateng', \App\Helpers\Qs::properName('AFIA BIAMA  osei boateng '));

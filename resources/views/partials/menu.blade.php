@@ -59,7 +59,9 @@
                         <ul class="nav nav-group-sub" data-submenu-title="Manage Academics">
 
                         {{--Timetables--}}
+                            @unless(\App\Http\Controllers\SupportTeam\TimeTableController::hiddenFromUser())
                             <li class="nav-item"><a href="{{ route('tt.index') }}" class="nav-link {{ in_array(Route::currentRouteName(), ['tt.index']) ? 'active' : '' }}">Timetables</a></li>
+                            @endunless
                         </ul>
                     </li>
                     @endif
