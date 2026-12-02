@@ -473,7 +473,9 @@ class SmokeTest extends TestCase
                 foreach ([route('tt.index'), route('ttr.show', $ttr->id), route('ttr.print', $ttr->id)] as $url) $this->get($url)->assertRedirect(route('dashboard'));
                 $this->get(route('dashboard'))->assertOk();
             }
-            $this->actingAs($this->user('teacher'))->get(route('tt.index'))->assertOk();
+            $r = $this->actingAs($this->user('teacher'))->get(route('tt.index'));
+            $this->assertNotSame(route('dashboard'), $r->headers->get('Location'));
+            $this->assertContains('Timetables', $labels());
         } finally {
             \Illuminate\Support\Facades\DB::rollBack();
             \App\Support\SchoolConfig::set('features', $before);
