@@ -105,41 +105,60 @@ class RolesTest extends TestCase
     public function testStoresRoleSeesOnlySalesInFinance()
     {
         $sa = $this->user('super_admin');
-        $acc = $this->user('accountant');
-        $id = $this->actingAs($sa)->postJson(route('roles.store'), ['name' => 'Stores', 'base' => 'accountant'])->assertOk()->json('id');
-        $off = collect(Permissions::reach('accountant'))->reject(function ($k) { return $k === 'finance.sales'; })->mapWithKeys(function ($k) { return [$k => 'off']; })->all();
-        $this->actingAs($sa)->putJson(route('roles.update', $id), ['name' => 'Stores', 'permissions' => json_encode($off)])->assertOk()->assertJson(['ok' => true]);
-        $this->actingAs($sa)->postJson(route('roles.members.add', $id), ['users' => (string) $acc->id])->assertOk();
-        $this->assertSame((int) $id, (int) $acc->fresh()->role_id);
+        $staff = $this->user('teacher');
+        $id = $this->actingAs($sa)->postJson(route('roles.store'), ['name' => 'Stores', 'permissions' => 'finance.sales,settings'])->assertOk()->json('id');
+        $this->actingAs($sa)->postJson(route('roles.members.add', $id), ['users' => (string) $staff->id])->assertOk();
+        $this->assertSame((int) $id, (int) $staff->fresh()->role_id);
         Permissions::forget();
 
-        $acc = $acc->fresh();
-        $this->actingAs($acc);
+        $m = $staff->fresh();
+        $this->actingAs($m);
         $menu = $this->menu();
         $this->assertContains('Sales & inventory', $menu);
-        foreach (['Student payments', 'Fee setup', 'Finance dashboard', 'All students'] as $gone) $this->assertNotContains($gone, $menu);
+        foreach (['Student payments', 'Fee setup', 'Finance dashboard', 'All students', 'Marks entry', 'Users', 'Roles and permissions', 'Settings'] as $gone) $this->assertNotContains($gone, $menu);
         $this->get(route('finance.sales'))->assertOk();
         $this->get(route('payments.manage'))->assertRedirect(route('dashboard'));
+        $this->get(route('users.index'))->assertRedirect(route('dashboard'));
+        $this->get(route('roles.index'))->assertRedirect(route('dashboard'));
+        $this->get(route('settings'))->assertRedirect();
+        $this->get(route('dashboard'))->assertOk();
 
-        // Back to the plain accountant role.
-        $this->actingAs($sa)->deleteJson(route('roles.members.remove', $id), ['user' => $acc->id])->assertOk();
+        // Tick more, then remove them: back to a teacher.
+        $this->actingAs($sa)->putJson(route('roles.update', $id), ['name' => 'Stores', 'permissions' => 'finance.sales,finance.payments'])->assertJson(['ok' => true]);
         Permissions::forget();
-        $this->assertNull($acc->fresh()->role_id);
-        $this->actingAs($acc->fresh())->get(route('payments.manage'))->assertOk();
+        $this->actingAs($staff->fresh())->get(route('payments.manage'))->assertOk();
+        $this->actingAs($sa)->deleteJson(route('roles.members.remove', $id), ['user' => $staff->id])->assertOk();
+        $this->assertSame('teacher', $staff->fresh()->user_type);
+        $this->assertNull($staff->fresh()->role_id);
     }
 
-    public function testSuperAdminRoleIsLockedAndAdminsKeepThisPage()
+    public function testSuperAdminDeletesARoleAndMembersGoBack()
+    {
+        $sa = $this->user('super_admin');
+        $acc = $this->user('accountant');
+        $id = $this->actingAs($sa)->postJson(route('roles.store'), ['name' => 'Bursar', 'permissions' => 'finance.payments'])->json('id');
+        $this->actingAs($sa)->postJson(route('roles.members.add', $id), ['users' => (string) $acc->id]);
+        $this->assertSame('admin', $acc->fresh()->user_type);
+        $this->actingAs($sa)->deleteJson(route('roles.destroy', $id))->assertJson(['ok' => true]);
+        $this->assertSame('accountant', $acc->fresh()->user_type);
+        $this->assertFalse(DB::table('roles')->where('id', $id)->exists());
+    }
+
+    public function testSuperAdminRoleIsLockedAndAdminsCannotMakeRoles()
     {
         $sa = $this->user('super_admin');
         $saRole = DB::table('roles')->where(['base' => 'super_admin', 'builtin' => 1])->value('id');
-        $this->actingAs($sa)->putJson(route('roles.update', $saRole), ['permissions' => json_encode(['finance.dashboard' => 'off'])])->assertJson(['ok' => false]);
+        $this->actingAs($sa)->putJson(route('roles.update', $saRole), ['permissions' => ''])->assertJson(['ok' => false]);
 
-        // Only the super admin limits admins; even then, nothing locks the super admin out.
         $admin = $this->user('admin');
         $adminRole = DB::table('roles')->where(['base' => 'admin', 'builtin' => 1])->value('id');
-        $this->actingAs($admin)->putJson(route('roles.update', $adminRole), ['permissions' => json_encode(['roles' => 'off'])])->assertJson(['ok' => false]);
-        $this->actingAs($admin)->postJson(route('roles.store'), ['name' => 'Deputy', 'base' => 'admin'])->assertStatus(422);
-        $this->actingAs($sa)->get(route('roles.index'))->assertOk();
+        $this->actingAs($admin)->putJson(route('roles.update', $adminRole), ['permissions' => ''])->assertJson(['ok' => false]);
+        $this->actingAs($admin)->postJson(route('roles.store'), ['name' => 'Deputy', 'permissions' => 'users'])->assertJson(['ok' => false]);
+        // Admins can narrow other built-in roles.
+        $accRole = DB::table('roles')->where(['base' => 'accountant', 'builtin' => 1])->value('id');
+        $this->actingAs($admin)->putJson(route('roles.update', $accRole), ['permissions' => 'finance.sales'])->assertJson(['ok' => true]);
+        $this->assertSame('off', Permissions::level('finance.fees', $this->user('accountant')));
+        $this->assertSame('full', Permissions::level('finance.sales', $this->user('accountant')));
     }
 
     public function testRolesPageIsForAdminsOnly()

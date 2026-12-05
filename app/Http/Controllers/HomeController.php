@@ -84,14 +84,14 @@ class HomeController extends Controller
         $d = [
             'session' => $session,
             'calendar' => \App\Support\SchoolCalendar::dashboard(),
-            'nextBills' => Qs::userIsTeamAdmin() ? \App\Support\NextBills::waiting() : null,
+            'nextBills' => Qs::userIsTeamAdmin() && \App\Support\Permissions::can('finance.fees') ? \App\Support\NextBills::waiting() : null,
             'term' => [
                 'begins' => Qs::getSetting('term_begins'),
                 'ends' => Qs::getSetting('term_ends'),
             ],
         ];
 
-        if (Qs::userIsTeamSA()) {
+        if (Qs::userIsTeamSA() && \App\Support\Permissions::can('students.list')) {
             $counts = User::select('user_type', DB::raw('count(*) as total'))->groupBy('user_type')->pluck('total', 'user_type');
 
             $d['stats'] = [
@@ -121,7 +121,7 @@ class HomeController extends Controller
             ];
         }
 
-        if (Qs::userIsTeamSAT()) {
+        if (Qs::userIsTeamSAT() && \App\Support\Permissions::can('exams.results')) {
             $d['enrolment'] = $this->enrolmentByClass();
             $d['performance'] = $this->latestExamPerformance($session);
             $d['classMonitor'] = $this->classMonitor($d['enrolment']);
@@ -133,7 +133,7 @@ class HomeController extends Controller
             $d['exams'] = $this->sessionExams($session);
         }
 
-        if (Qs::userIsTeamAccount()) {
+        if (Qs::userIsTeamAccount() && \App\Support\Permissions::can('finance.dashboard')) {
             $d['fees'] = $this->feeSummary($session);
             $d['finance'] = [
                 'fees' => \App\Support\FinanceSummary::fees(\App\Support\TermSelection::year($session)),

@@ -105,6 +105,7 @@ class UserController extends Controller
     {
         $isSA = Qs::userIsSuperAdmin();
         $typeNames = $this->user->getAllTypes()->pluck('name', 'title');
+        $roleNames = \App\Support\Permissions::ready() ? \DB::table('roles')->where('builtin', 0)->pluck('name', 'id') : collect();
         $staffView = self::staffView();
         $allowed = self::limitedTo();
         $index = $staffView ? route('staff.index') : route('users.index');
@@ -125,11 +126,11 @@ class UserController extends Controller
 
         return [
             'userTypes' => $types->map(function ($t) { return ['id' => Qs::hash($t->id), 'title' => $t->title, 'name' => $t->name]; })->values(),
-            'users' => $users->map(function ($u) use ($isSA, $typeNames, $staffView, $allowed, $classTeacherOf, $subjectsOf, $staff) {
+            'users' => $users->map(function ($u) use ($isSA, $roleNames, $typeNames, $staffView, $allowed, $classTeacherOf, $subjectsOf, $staff) {
                 $h = Qs::hash($u->id);
                 return [
                     'id' => $h, 'name' => $u->name, 'photo' => $u->photo, 'username' => $u->username, 'phone' => $u->phone, 'email' => $u->email,
-                    'type' => $u->user_type, 'type_name' => $typeNames[$u->user_type] ?? ucwords(str_replace('_', ' ', $u->user_type)),
+                    'type' => $u->user_type, 'type_name' => $roleNames[$u->role_id ?? 0] ?? $typeNames[$u->user_type] ?? ucwords(str_replace('_', ' ', $u->user_type)),
                     'employment' => optional($staff[$u->id] ?? null)->employment_type,
                     'job_title' => optional($staff[$u->id] ?? null)->job_title,
                     'category' => in_array($u->user_type, ['teacher', 'academic_head'], true) ? 'teaching' : 'non_teaching',
@@ -328,7 +329,7 @@ class UserController extends Controller
         }
 
         $this->user->update($id, $data);   /* UPDATE USER RECORD */
-        if ($user_type !== $user->user_type) \DB::table('users')->where('id', $id)->update(['role_id' => null]);   // a new user type leaves any school role
+        if ($user_type !== $user->user_type) \DB::table('users')->where('id', $id)->update(['role_id' => null, 'role_from' => null]);   // a new user type leaves any school role
 
         /* UPDATE STAFF RECORD */
         if($user_is_staff){

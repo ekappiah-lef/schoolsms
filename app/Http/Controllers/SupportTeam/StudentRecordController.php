@@ -625,7 +625,7 @@ class StudentRecordController extends Controller
         $userHash = Qs::hash($u->id);
         $parent = $sr->my_parent;
 
-        $canFees = Qs::userIsTeamAccount();
+        $canFees = Qs::userIsTeamAccount() && \App\Support\Permissions::can('finance.payments');
         // The academic admin sees what a student owes (read-only), except where fees are for the finance team only.
         $seesFees = $canFees || (Qs::userIsAcademicAdmin() && !\App\Support\School::has('academic_admin_no_fees'));
         $resultsLocked = Mk::examIsLocked() && !Qs::userIsTeamSA();
@@ -696,7 +696,7 @@ class StudentRecordController extends Controller
                 'back' => Qs::userIsTeamSAT() ? ($sr->status === 'left' && Qs::userIsTeamSA() ? route('students.index', ['view' => 'exited'])
                     : ($sr->status === 'away' && Qs::userIsTeamSA() ? route('students.index', ['view' => 'deactivated']) : route($sr->grad ? 'students.graduated' : 'students.index'))) : null,
                 'marksheet' => route('marks.year_selector', $userHash),
-                'edit' => Qs::userIsTeamSA() ? route('students.edit', $srHash) : null,
+                'edit' => Qs::userIsTeamSA() && \App\Support\Permissions::can('students.edit') ? route('students.edit', $srHash) : null,
                 'reset_pass' => Qs::userIsTeamAdmin() ? route('st.reset_pass', $userHash) : null,
                 'invoice' => $canFees ? route('payments.invoice', $userHash) : null,
                 'send_invoice' => $canFees ? route('payments.send_invoice', $userHash) : null,

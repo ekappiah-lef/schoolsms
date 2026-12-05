@@ -7,12 +7,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Roles and permissions. Every page and action belongs to one permission, grouped like the menu. A role is one of
- * the built-in roles (super admin, academic admin, teacher …) or a role the school creates, based on a built-in one.
- * Each role keeps a list of permissions turned off or limited to view only; anything not listed is as before.
+ * Roles and permissions. Every page and action belongs to one permission, grouped like the menu.
  *
- * Permissions only take away: the built-in role's own rules (who may see a class, approve marks …) still apply
- * underneath, so a new role can never do more than the role it is based on.
+ * Built-in roles (one per user type: academic admin, teacher …) keep their own rules and can only be narrowed:
+ * their permissions list what is turned off. A school-made role (e.g. Stores) runs at admin level underneath and
+ * has exactly what is ticked: its permissions list what is on, anything else is off (super admin pages never).
  */
 class Permissions
 {
@@ -103,11 +102,20 @@ class Permissions
         'student' => ['exams.results', 'timetables'],
     ];
 
+    /** Not offered to school-made roles (super admin pages, and managing roles). */
+    const SYSTEM = ['settings', 'activity_log', 'roles'];
+
     const NAMES = ['super_admin' => 'Super admin', 'admin' => 'Admin', 'academic_admin' => 'Academic admin', 'academic_head' => 'HOD', 'teacher' => 'Teacher',
         'accountant' => 'Accountant', 'librarian' => 'Librarian', 'non_teaching' => 'Non-teaching staff', 'parent' => 'Parent', 'student' => 'Student'];
 
     private static $byRoute;
     private static $roles = [];
+
+    /** What a school-made role can be given. */
+    public static function tickable(): array
+    {
+        return array_values(array_diff(self::all(), self::SYSTEM));
+    }
 
     public static function all(): array
     {
@@ -168,8 +176,18 @@ class Permissions
         $role = self::roleOf($user);
         if (!$role || $role->builtin && $role->base === 'super_admin') return 'full';
         $set = (array) json_decode((string) $role->permissions, true);
+        if (!$role->builtin) {   // only what is ticked
+            $v = in_array($key, self::SYSTEM, true) ? 'off' : ($set[$key] ?? 'off');
+            return in_array($v, ['full', 'view'], true) ? $v : 'off';
+        }
 
         return in_array($set[$key] ?? 'full', ['view', 'off'], true) ? $set[$key] : 'full';
+    }
+
+    /** Not turned off for the signed-in user. */
+    public static function can(string $key): bool
+    {
+        return !Auth::check() || self::level($key) !== 'off';
     }
 
     /** May the signed-in user use this route (with this HTTP method)? */
