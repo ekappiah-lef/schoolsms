@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { ChevronDown, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
@@ -95,9 +95,6 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
                     <input className={cn(fieldInput, 'max-w-xs font-semibold')} value={name} onChange={(e) => setName(e.target.value)} placeholder="Role name" autoFocus />
                 ) : (
                     <button type="button" onClick={() => setOpen(!open)} className="focus-ring flex flex-1 items-center gap-3 rounded-md text-left">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                            {role.editable ? <ShieldCheck className="size-[18px]" /> : <Lock className="size-4" />}
-                        </span>
                         <span className="text-sm font-semibold">{role.name}</span>
                         <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-fg-muted">{role.members.length}</span>
                     </button>
