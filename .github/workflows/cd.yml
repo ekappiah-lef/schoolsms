@@ -112,7 +112,7 @@ jobs:
               HEALTH_CHECK_URL="$(cat "$d/.health_url" 2>/dev/null || true)" bash "$d/deploy/deploy.sh" || failed="$failed $(basename "$d")"
             done
             # The LEF Control Centre (/opt/control), when it is installed.
-            if [ -f /opt/control/.env ]; then
+            if [ -f /opt/control/.env ] && [ ! -f /opt/control/.hold ]; then
               echo "=== control ==="
               cp docker-compose.prod.yml /opt/control/ && cp deploy/deploy.sh deploy/backup.sh /opt/control/deploy/
               HEALTH_CHECK_URL="https://control.edunetwork.lefsignature.com/healthz" bash /opt/control/deploy/deploy.sh || failed="$failed control"

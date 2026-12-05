@@ -328,6 +328,7 @@ class UserController extends Controller
         }
 
         $this->user->update($id, $data);   /* UPDATE USER RECORD */
+        if ($user_type !== $user->user_type) \DB::table('users')->where('id', $id)->update(['role_id' => null]);   // a new user type leaves any school role
 
         /* UPDATE STAFF RECORD */
         if($user_is_staff){

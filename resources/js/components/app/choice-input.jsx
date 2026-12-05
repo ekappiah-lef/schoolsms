@@ -36,7 +36,7 @@ export function ChoiceInput({ value, onChange, groups = [], multiline = false, d
     return (
         <div className="flex flex-col gap-2">
             <select className={cn(fieldInput, 'h-10')} value={other ? OTHER : value || ''} disabled={disabled} onChange={(e) => pick(e.target.value)}>
-                <option value="">—</option>
+                <option value="">Select…</option>
                 {groups.map((g, i) =>
                     g.label ? (
                         <optgroup key={i} label={g.label}>

@@ -45,7 +45,7 @@ export async function submitForm(url, data, { method = 'post' } = {}) {
             return { ok: false, errors, message: 'Please correct the highlighted fields.' };
         }
         if (status === 419) return { ok: false, message: 'Your session expired. Reload the page and try again.' };
-        if (status === 403) return { ok: false, message: 'You are not allowed to perform this action.' };
+        if (status === 403) return { ok: false, message: error.response.data?.msg ?? 'You are not allowed to perform this action.' };
         if (status === 404) return { ok: false, message: 'The record could not be found.' };
         if (status === 500) {
             return { ok: false, message: 'The server could not save this record. Check for duplicate entries or contact the administrator.' };

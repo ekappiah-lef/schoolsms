@@ -123,6 +123,12 @@ Route::group(['middleware' => 'auth'], function () {
         Route::post('departments', 'DepartmentController@store')->name('departments.store');
         Route::put('departments/{department}', 'DepartmentController@update')->name('departments.update');
         Route::delete('departments/{department}', 'DepartmentController@destroy')->name('departments.destroy');
+        Route::get('roles', 'RoleController@index')->name('roles.index');
+        Route::post('roles', 'RoleController@store')->name('roles.store');
+        Route::put('roles/{role}', 'RoleController@update')->name('roles.update');
+        Route::delete('roles/{role}', 'RoleController@destroy')->name('roles.destroy');
+        Route::post('roles/{role}/members', 'RoleController@addMembers')->name('roles.members.add');
+        Route::delete('roles/{role}/members', 'RoleController@removeMember')->name('roles.members.remove');
         Route::post('staff/attendance', 'StaffAttendanceController@save')->name('staff.attendance.save');
         Route::get('teachers', function () { return redirect()->route('staff.index', ['tab' => 'teaching']); })->name('teachers.index');
 

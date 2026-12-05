@@ -40,6 +40,7 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\HandleInertiaRequests::class,
             \App\Http\Middleware\LogActivity::class,
             \App\Http\Middleware\NoStoreWhenSignedIn::class,
+            \App\Http\Middleware\CheckPermissions::class,
         ],
 
         'api' => [

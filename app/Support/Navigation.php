@@ -176,9 +176,10 @@ class Navigation
                 ]),
                 // Only for schools with boarding (Settings → Boarding facility).
                 Qs::getSetting('has_boarding') ? self::item('Dormitories', 'bed-double', 'dorms.index', ['dorms.index', 'dorms.edit']) : null,
-                Qs::userIsSuperAdmin() ? self::group('System', 'settings', [
-                    self::item('Settings', null, 'settings'),
-                    self::item('Activity log', null, 'activity_log'),
+                Qs::userIsTeamAdmin() ? self::group('System', 'settings', [
+                    Qs::userIsSuperAdmin() ? self::item('Settings', null, 'settings') : null,
+                    self::item('Roles and permissions', null, 'roles.index'),
+                    Qs::userIsSuperAdmin() ? self::item('Activity log', null, 'activity_log') : null,
                 ]) : null,
             ]);
 
@@ -201,9 +202,10 @@ class Navigation
         return ['label' => $label, 'items' => array_values(array_filter($items))];
     }
 
-    protected static function group(string $label, string $icon, array $children): array
+    protected static function group(string $label, string $icon, array $children): ?array
     {
         $children = array_values(array_filter($children));
+        if (!$children) return null;   // every page in it turned off for this role
         $active = collect($children)->contains('active', true);
 
         return ['label' => $label, 'icon' => $icon, 'children' => $children, 'active' => $active];
@@ -212,9 +214,10 @@ class Navigation
     /**
      * @param  string|array  $route  route name, or [name, ...params]
      */
-    protected static function item(string $label, ?string $icon, $route, array $activeRoutes = []): array
+    protected static function item(string $label, ?string $icon, $route, array $activeRoutes = []): ?array
     {
         $name = is_array($route) ? $route[0] : $route;
+        if (!Permissions::shows($name)) return null;   // turned off in Roles and permissions
         $params = is_array($route) ? array_slice($route, 1) : [];
         $current = Route::currentRouteName();
 
