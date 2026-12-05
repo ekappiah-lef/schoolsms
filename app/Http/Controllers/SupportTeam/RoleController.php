@@ -28,12 +28,18 @@ class RoleController extends Controller
 
     public function index()
     {
+        return Inertia::render('Settings/Roles', $this->props());
+    }
+
+    /** The roles page's data (also sent to the Control Centre). */
+    public function props(): array
+    {
         $sa = Qs::userIsSuperAdmin();
         $roles = DB::table('roles')->orderByDesc('builtin')->orderBy('id')->get();
         $users = User::whereIn('user_type', array_keys(Permissions::NAMES))->orderBy('name')->get(['id', 'name', 'username', 'user_type', 'role_id', 'role_from']);
         $custom = $roles->where('builtin', 0)->pluck('id')->map(function ($v) { return (int) $v; })->all();
 
-        return Inertia::render('Settings/Roles', [
+        return [
             'areas' => collect(Permissions::AREAS)->map(function ($a, $key) {
                 return ['key' => $key, 'label' => $a[0], 'items' => collect($a[1])->map(function ($p, $k) { return ['key' => $k, 'label' => $p[0]]; })->values()];
             })->values(),
@@ -60,7 +66,7 @@ class RoleController extends Controller
                 ->map(function ($u) { return ['value' => (string) $u->id, 'label' => $u->name]; })->values() : [],
             'urls' => ['store' => route('roles.store'), 'update' => route('roles.update', ':id'), 'destroy' => route('roles.destroy', ':id'),
                 'add' => route('roles.members.add', ':id'), 'remove' => route('roles.members.remove', ':id')],
-        ]);
+        ];
     }
 
     public function store(Request $req)

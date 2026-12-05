@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
  *   PUT  /control-api/config          switches, assessment scheme, settings
  *   POST /control-api/init            once, on a new school: empty it, Ghana lists, school details, LEF + school admin logins
  *   POST /control-api/password        new password for the LEF login or the school admin
+ *   /control-api/roles …              roles and permissions (as the school's super admin)
  */
 class ControlApiController extends Controller
 {
@@ -163,6 +164,25 @@ class ControlApiController extends Controller
             ['username' => $d['lef_username'] ?? 'lefadmin', 'password' => $lefPass, 'who' => 'LEF super admin'],
             ['username' => $d['admin_username'], 'password' => $adminPass, 'who' => 'School admin'],
         ]]);
+    }
+
+    /** Roles and permissions, done as the school's first super admin (same rules as the school's own page). */
+    public function roles(Request $req)
+    {
+        if (!\App\Support\Permissions::ready()) return response()->json(['ok' => false, 'message' => 'This school has no roles yet.'], 404);
+        $sa = \App\User::where('user_type', 'super_admin')->orderBy('id')->first();
+        if (!$sa) return response()->json(['ok' => false, 'message' => 'This school has no super admin.'], 404);
+        \Illuminate\Support\Facades\Auth::setUser($sa);
+        $c = app(\App\Http\Controllers\SupportTeam\RoleController::class);
+        $members = $req->is('*/members');
+        $id = $req->route('role');
+
+        switch ($req->method()) {
+            case 'GET': return response()->json(['ok' => true] + $c->props());
+            case 'POST': return $members ? $c->addMembers($req, $id) : $c->store($req);
+            case 'PUT': return $c->update($req, $id);
+            default: return $members ? $c->removeMember($req, $id) : $c->destroy($id);
+        }
     }
 
     /** A new password for the LEF login (user 1) or the school admin (the first admin). */

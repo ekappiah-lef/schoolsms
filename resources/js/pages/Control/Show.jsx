@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { DatabaseBackup, ExternalLink, KeyRound, RotateCw, Save } from 'lucide-react';
+import { DatabaseBackup, ExternalLink, KeyRound, Plus, RotateCw, Save } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, ModuleHeader, NativeSelect, fieldInput } from '@/components/app/module';
 import { Panel, StatCard, StatStrip } from '@/components/app/page';
@@ -12,6 +12,7 @@ import { submitForm } from '@/lib/http';
 import { formatDate } from '@/lib/utils';
 import { FeatureList } from './Create';
 import { JobLog, StatusBadge } from './parts';
+import { RoleList } from '../Settings/Roles';
 
 const SECRET = /PASSWORD|_KEY$|TOKEN|API_USER/;
 
@@ -79,7 +80,7 @@ const SERVICES = [
 ];
 
 /** One school: what it is running, its switches, scheme and settings, its keys, and server actions. */
-export default function ControlShow({ school, live, liveError, logins, features, schemes, payouts, jobs, urls }) {
+export default function ControlShow({ school, live, liveError, logins, features, schemes, payouts, jobs, roles, urls }) {
     const busy = jobs.some((j) => j.status === 'pending') || ['creating', 'setting_up'].includes(school.status);
     useEffect(() => {
         if (!busy) return undefined;
@@ -118,6 +119,7 @@ export default function ControlShow({ school, live, liveError, logins, features,
                 {live && <Config live={live} features={features} schemes={schemes} url={urls.config} />}
                 {live && <Payouts school={school} payouts={payouts} url={urls.payouts} />}
                 {live && <Keys url={urls.keys} keys={live.keys ?? {}} urls={urls} />}
+                {roles && <Roles roles={roles} />}
                 {school.status !== 'creating' && <Actions urls={urls} />}
                 {jobs.length > 0 && <JobLog jobs={jobs} />}
             </div>
@@ -126,6 +128,24 @@ export default function ControlShow({ school, live, liveError, logins, features,
 }
 
 ControlShow.layout = withAppLayout;
+
+function Roles({ roles }) {
+    const [adding, setAdding] = useState(false);
+    return (
+        <Panel
+            title="Roles and permissions"
+            flush
+            actions={
+                <Button size="sm" variant="primary" onClick={() => setAdding(true)} disabled={adding}>
+                    <Plus />
+                    New role
+                </Button>
+            }
+        >
+            <RoleList {...roles} adding={adding} onAdded={() => setAdding(false)} />
+        </Panel>
+    );
+}
 
 function FirstLogins({ logins, url, doneUrl }) {
     const done = async () => {

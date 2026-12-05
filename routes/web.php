@@ -40,6 +40,12 @@ Route::put('control-api/config', 'ControlApiController@config')->middleware('thr
 Route::post('control-api/init', 'ControlApiController@init')->middleware('throttle:10,1');
 Route::post('control-api/password', 'ControlApiController@password')->middleware('throttle:10,1');
 Route::post('control-api/test-message', 'ControlApiController@testMessage')->middleware('throttle:10,1');
+Route::get('control-api/roles', 'ControlApiController@roles')->middleware('throttle:60,1');
+Route::post('control-api/roles', 'ControlApiController@roles')->middleware('throttle:60,1');
+Route::put('control-api/roles/{role}', 'ControlApiController@roles')->middleware('throttle:60,1');
+Route::delete('control-api/roles/{role}', 'ControlApiController@roles')->middleware('throttle:60,1');
+Route::post('control-api/roles/{role}/members', 'ControlApiController@roles')->middleware('throttle:60,1');
+Route::delete('control-api/roles/{role}/members', 'ControlApiController@roles')->middleware('throttle:60,1');
 
 /* Staff clock-in devices (no login: checked by device serial number / token) */
 Route::get('iclock/cdata', 'StaffClockController@admsHandshake');
@@ -68,6 +74,11 @@ Route::group(['middleware' => 'auth'], function () {
             Route::post('schools/{slug}/password', 'ControlController@password')->name('control.password');
             Route::post('schools/{slug}/logins-seen', 'ControlController@loginsSeen')->name('control.logins_seen');
             Route::post('schools/{slug}/payouts', 'ControlController@payouts')->name('control.payouts');
+            Route::post('schools/{slug}/roles', 'ControlController@roles')->name('control.roles.store');
+            Route::put('schools/{slug}/roles/{role}', 'ControlController@roles')->name('control.roles.update');
+            Route::delete('schools/{slug}/roles/{role}', 'ControlController@roles')->name('control.roles.destroy');
+            Route::post('schools/{slug}/roles/{role}/members', 'ControlController@roles')->name('control.roles.add');
+            Route::delete('schools/{slug}/roles/{role}/members', 'ControlController@roles')->name('control.roles.remove');
             Route::post('paystack', 'ControlController@paystackKeys')->name('control.paystack');
         });
     }

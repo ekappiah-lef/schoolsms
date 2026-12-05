@@ -117,6 +117,7 @@ class ControlController extends Controller
                 'current' => \App\Control\PaystackLef::subaccount($status['keys']['PAYSTACK_SUBACCOUNT']['value'] ?? null),
             ],
             'jobs' => $this->jobs($slug),
+            'roles' => !empty($status['ok']) ? $this->schoolRoles($s, $slug) : null,
             'urls' => [
                 'self' => route('control.show', $slug), 'index' => route('control.index'),
                 'config' => route('control.config', $slug), 'keys' => route('control.keys', $slug), 'action' => route('control.action', $slug),
@@ -125,6 +126,29 @@ class ControlController extends Controller
                 'messages_mode' => route('control.messages_mode', $slug), 'test_message' => route('control.test_message', $slug),
             ],
         ]);
+    }
+
+    /** The school's roles and permissions, with Control Centre addresses for saving. */
+    protected function schoolRoles($s, $slug): ?array
+    {
+        $r = Control::call($s, 'get', 'roles');
+        if (empty($r['ok'])) return null;
+        unset($r['ok']);
+        $r['urls'] = ['store' => route('control.roles.store', $slug), 'update' => route('control.roles.update', [$slug, ':id']), 'destroy' => route('control.roles.destroy', [$slug, ':id']),
+            'add' => route('control.roles.add', [$slug, ':id']), 'remove' => route('control.roles.remove', [$slug, ':id'])];
+
+        return $r;
+    }
+
+    /** Create, change or delete a school's role, or add and remove its members: passed on to the school. */
+    public function roles(Request $req, $slug)
+    {
+        $s = self::school($slug);
+        $id = $req->route('role');
+        $path = 'roles'.($id ? '/'.(int) $id : '').($req->routeIs('control.roles.add', 'control.roles.remove') ? '/members' : '');
+        $r = Control::call($s, strtolower($req->method()), $path, $req->only(['name', 'permissions', 'users', 'user']));
+
+        return response()->json(['ok' => !empty($r['ok']), 'msg' => $r['msg'] ?? $r['message'] ?? (!empty($r['ok']) ? 'Saved.' : 'Not saved.')] + (isset($r['id']) ? ['id' => $r['id']] : []));
     }
 
     /** LEF's Paystack keys (all schools are subaccounts of LEF's account). */

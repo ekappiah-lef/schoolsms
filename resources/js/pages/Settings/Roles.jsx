@@ -38,22 +38,31 @@ export default function Roles({ areas, roles, tickable, canManage, staff, urls }
                     }
                 />
 
-                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-                {adding && (
-                    <RoleCard
-                        role={{ id: null, name: '', builtin: false, editable: true, deletable: false, reach: tickable, ticked: [], members: [] }}
-                        areas={areas}
-                        tickable={tickable}
-                        urls={urls}
-                        onDone={() => setAdding(false)}
-                    />
-                )}
-                {roles.map((r) => (
-                    <RoleCard key={r.id} role={r} areas={areas} tickable={tickable} canManage={canManage} staff={staff} urls={urls} />
-                ))}
+                <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+                    <RoleList areas={areas} roles={roles} tickable={tickable} canManage={canManage} staff={staff} urls={urls} adding={adding} onAdded={() => setAdding(false)} />
                 </div>
             </div>
         </>
+    );
+}
+
+/** The roles, one under another (also used on a school's page in the Control Centre). */
+export function RoleList({ areas, roles, tickable, canManage, staff, urls, adding, onAdded }) {
+    return (
+        <div className="divide-y divide-border">
+            {adding && (
+                <RoleCard
+                    role={{ id: null, name: '', builtin: false, editable: true, deletable: false, reach: tickable, ticked: [], members: [] }}
+                    areas={areas}
+                    tickable={tickable}
+                    urls={urls}
+                    onDone={onAdded}
+                />
+            )}
+            {roles.map((r) => (
+                <RoleCard key={r.id} role={r} areas={areas} tickable={tickable} canManage={canManage} staff={staff} urls={urls} />
+            ))}
+        </div>
     );
 }
 

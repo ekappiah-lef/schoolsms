@@ -175,6 +175,27 @@ class RolesTest extends TestCase
         $this->assertSame('full', Permissions::level('finance.sales', $this->user('accountant')));
     }
 
+    public function testControlCentreManagesTheSchoolsRoles()
+    {
+        config(['services.control.token' => 'test-token']);
+        $h = ['Authorization' => 'Bearer test-token'];
+        $this->getJson('/control-api/roles')->assertStatus(401);
+        $list = $this->getJson('/control-api/roles', $h)->assertOk()->json();
+        $this->assertTrue($list['canManage']);
+        $this->assertNotEmpty($list['roles']);
+
+        $id = $this->postJson('/control-api/roles', ['name' => 'Stores CC', 'permissions' => 'finance.sales'], $h)->assertOk()->json('id');
+        $this->putJson('/control-api/roles/'.$id, ['permissions' => 'finance.sales,finance.payments'], $h)->assertJson(['ok' => true]);
+        $role = DB::table('roles')->find($id);
+        $this->assertEqualsCanonicalizing(['finance.sales' => 'full', 'finance.payments' => 'full'], json_decode($role->permissions, true));
+        $acc = $this->user('accountant');
+        $this->postJson('/control-api/roles/'.$id.'/members', ['users' => (string) $acc->id], $h)->assertJson(['ok' => true]);
+        $this->assertSame((int) $id, (int) $acc->fresh()->role_id);
+        $this->deleteJson('/control-api/roles/'.$id.'/members', ['user' => $acc->id], $h)->assertJson(['ok' => true]);
+        $this->deleteJson('/control-api/roles/'.$id, [], $h)->assertJson(['ok' => true]);
+        $this->assertFalse(DB::table('roles')->where('id', $id)->exists());
+    }
+
     public function testRolesPageIsForAdminsOnly()
     {
         $this->actingAs($this->user('admin'))->get(route('roles.index'))->assertOk();
