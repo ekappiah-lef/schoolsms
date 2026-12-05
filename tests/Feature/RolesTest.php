@@ -144,6 +144,20 @@ class RolesTest extends TestCase
         $this->assertFalse(DB::table('roles')->where('id', $id)->exists());
     }
 
+    public function testBuiltInRoleIsDeletedOnlyWhenNobodyHasIt()
+    {
+        $sa = $this->user('super_admin');
+        $teacherRole = DB::table('roles')->where(['base' => 'teacher', 'builtin' => 1])->value('id');
+        $this->actingAs($sa)->deleteJson(route('roles.destroy', $teacherRole))->assertJson(['ok' => false]);
+        DB::table('users')->where('user_type', 'librarian')->delete();
+        $libRole = DB::table('roles')->where(['base' => 'librarian', 'builtin' => 1])->value('id');
+        $this->actingAs($sa)->deleteJson(route('roles.destroy', $libRole))->assertJson(['ok' => true]);
+        $this->actingAs($sa)->get(route('roles.index'))->assertOk();
+        $this->assertFalse(DB::table('roles')->where('id', $libRole)->exists());
+        $saRole = DB::table('roles')->where(['base' => 'super_admin', 'builtin' => 1])->value('id');
+        $this->actingAs($sa)->deleteJson(route('roles.destroy', $saRole))->assertJson(['ok' => false]);
+    }
+
     public function testSuperAdminRoleIsLockedAndAdminsCannotMakeRoles()
     {
         $sa = $this->user('super_admin');

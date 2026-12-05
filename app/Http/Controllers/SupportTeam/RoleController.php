@@ -28,7 +28,6 @@ class RoleController extends Controller
 
     public function index()
     {
-        Permissions::seed();
         $sa = Qs::userIsSuperAdmin();
         $roles = DB::table('roles')->orderByDesc('builtin')->orderBy('id')->get();
         $users = User::whereIn('user_type', array_keys(Permissions::NAMES))->orderBy('name')->get(['id', 'name', 'username', 'user_type', 'role_id', 'role_from']);
@@ -49,6 +48,7 @@ class RoleController extends Controller
                 return [
                     'id' => $r->id, 'name' => $r->name, 'builtin' => (bool) $r->builtin,
                     'editable' => !($r->builtin && $r->base === 'super_admin') && ($sa || ($r->builtin && $r->base !== 'admin')),
+                    'deletable' => $sa && !($r->builtin && $r->base === 'super_admin'),
                     'reach' => $reach,
                     'ticked' => array_values(array_filter($reach, function ($k) use ($r, $set) {
                         return $r->builtin ? ($set[$k] ?? 'full') !== 'off' : in_array($set[$k] ?? 'off', ['full', 'view'], true);
@@ -92,13 +92,14 @@ class RoleController extends Controller
         return Qs::jsonUpdateOk();
     }
 
-    /** Delete a school role; its members go back to what they were before. */
+    /** Delete a role. A school role's members go back to what they were before; a built-in role must have no one. */
     public function destroy($id)
     {
         if (!Qs::userIsSuperAdmin()) return Qs::json('Only the super admin can delete roles.', false);
         $role = DB::table('roles')->where('id', $id)->first();
         abort_unless($role, 404);
-        if ($role->builtin) return Qs::json('Built-in roles cannot be deleted.', false);
+        if ($role->builtin && $role->base === 'super_admin') return Qs::json('The super admin role cannot be deleted.', false);
+        if ($role->builtin && User::where('user_type', $role->base)->whereNull('role_id')->exists()) return Qs::json('Move the people in this role to another role first.', false);
         DB::transaction(function () use ($role) {
             foreach (User::where('role_id', $role->id)->get() as $u) $this->leave($u);
             DB::table('roles')->where('id', $role->id)->delete();
