@@ -87,6 +87,7 @@ class ReportRemarksController extends Controller
             'conduct' => optional($r)->conduct, 'interests' => optional($r)->interests,
             't_comment' => optional($r)->t_comment, 'p_comment' => optional($r)->p_comment,
             'options' => Benchmarks::options($tpl),
+            'choices' => ReportTemplate::choices($tpl),
             'canWrite' => $canWrite,
             'canHead' => Qs::userIsAcademicLead(),
             'print' => $r ? route('marks.print', [Qs::hash($sr->user_id), (int) $exam, $year]) : null,

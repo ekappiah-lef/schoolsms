@@ -8,12 +8,13 @@ import { EmptyState, Panel } from '@/components/app/page';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { submitForm } from '@/lib/http';
+import { ChoiceInput } from '@/components/app/choice-input';
 import { cn, ordinal } from '@/lib/utils';
 
 const dash = (v) => (v === null || v === undefined || v === '' || v === 0 ? '—' : v);
 
 /** A student's results for a year: each exam's scores, comments and skill ratings, with print links. */
-export default function MarkSheet({ student, year, years, exams, skills, canComment, canHeadComment, scoreColumns = [], extraFields = {}, assessmentNames = [] }) {
+export default function MarkSheet({ student, year, years, exams, skills, canComment, canHeadComment, scoreColumns = [], extraFields = {}, assessmentNames = [], choices = {} }) {
     return (
         <>
             <Head title={`Results · ${student.name}`} />
@@ -50,7 +51,7 @@ export default function MarkSheet({ student, year, years, exams, skills, canComm
                 </div>
 
                 {exams.length ? (
-                    exams.map((ex) => <ExamCard key={ex.id} ex={ex} skills={skills} scoreColumns={scoreColumns} canComment={canComment} canHeadComment={canHeadComment} extraFields={extraFields} assessmentNames={assessmentNames} />)
+                    exams.map((ex) => <ExamCard key={ex.id} ex={ex} skills={skills} scoreColumns={scoreColumns} canComment={canComment} canHeadComment={canHeadComment} extraFields={extraFields} assessmentNames={assessmentNames} choices={choices} />)
                 ) : (
                     <EmptyState title="No results for this year" />
                 )}
@@ -61,7 +62,7 @@ export default function MarkSheet({ student, year, years, exams, skills, canComm
 
 MarkSheet.layout = withAppLayout;
 
-function ExamCard({ ex, skills, scoreColumns, canComment, canHeadComment, extraFields, assessmentNames }) {
+function ExamCard({ ex, skills, scoreColumns, canComment, canHeadComment, extraFields, assessmentNames, choices }) {
     // Staff see the comment boxes straight away; parents and students open them if they want.
     const [open, setOpen] = useState(!!canComment);
     const hasSkills = skills.af.length > 0 || skills.ps.length > 0;
@@ -132,7 +133,7 @@ function ExamCard({ ex, skills, scoreColumns, canComment, canHeadComment, extraF
                     </button>
                     {open && (
                         <div className="grid gap-6 px-5 pb-5 lg:grid-cols-2">
-                            {canComment ? <Comments ex={ex} canHead={canHeadComment} extraFields={extraFields} assessmentNames={assessmentNames} /> : <ReadComments ex={ex} />}
+                            {canComment ? <Comments ex={ex} canHead={canHeadComment} extraFields={extraFields} assessmentNames={assessmentNames} choices={choices} /> : <ReadComments ex={ex} />}
                             {canComment && hasSkills && <Skills ex={ex} skills={skills} />}
                         </div>
                     )}
@@ -157,7 +158,7 @@ function ReadComments({ ex }) {
     );
 }
 
-function Comments({ ex, canHead, extraFields = {}, assessmentNames = [] }) {
+function Comments({ ex, canHead, extraFields = {}, assessmentNames = [], choices = {} }) {
     const [written, setWritten] = useState(() => Object.fromEntries(assessmentNames.map((n) => [n, ex.assessments?.[n] ?? ''])));
     const [d, setD] = useState({ t_comment: ex.t_comment ?? '', p_comment: ex.p_comment ?? '', conduct: ex.conduct ?? '', interests: ex.interests ?? '' });
     const [busy, setBusy] = useState(false);
@@ -179,15 +180,15 @@ function Comments({ ex, canHead, extraFields = {}, assessmentNames = [] }) {
             ))}
             {Object.entries(extraFields).map(([k, label]) => (
                 <Field key={k} label={label.charAt(0) + label.slice(1).toLowerCase()}>
-                    <input className={fieldInput} value={d[k]} maxLength={120} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
+                    <ChoiceInput value={d[k]} maxLength={120} groups={k === 'conduct' ? choices.conduct : []} onChange={(v) => setD((x) => ({ ...x, [k]: v }))} />
                 </Field>
             ))}
             <Field label="Teacher’s comment">
-                <textarea className={cn(fieldInput, 'h-20 py-2')} value={d.t_comment} onChange={(e) => setD({ ...d, t_comment: e.target.value })} />
+                <ChoiceInput multiline value={d.t_comment} groups={choices.remarks} onChange={(v) => setD((x) => ({ ...x, t_comment: v }))} />
             </Field>
             {canHead && (
                 <Field label="Head teacher’s comment">
-                    <textarea className={cn(fieldInput, 'h-20 py-2')} value={d.p_comment} onChange={(e) => setD({ ...d, p_comment: e.target.value })} />
+                    <ChoiceInput multiline value={d.p_comment} groups={choices.remarks} onChange={(v) => setD((x) => ({ ...x, p_comment: v }))} />
                 </Field>
             )}
             <div className="flex justify-end">

@@ -271,6 +271,26 @@ export default function ReportDesign({ types, type, template, standard, canEdit,
                             </Panel>
                         )}
 
+                        <Panel title="Remarks to pick from">
+                            <div className="grid gap-4">
+                                <Field label="Conduct (one per line)">
+                                    <textarea
+                                        className={cn(fieldInput, 'h-32 py-2')}
+                                        value={(t.conduct_options ?? []).join('\n')}
+                                        onChange={(e) => set('conduct_options', e.target.value.split('\n'))}
+                                        onBlur={(e) => set('conduct_options', toLines(e.target.value).slice(0, 40))}
+                                    />
+                                </Field>
+                                <Field label="Teacher's and headteacher's remarks (one per line; # starts a group)">
+                                    <textarea
+                                        className={cn(fieldInput, 'h-56 py-2 text-xs')}
+                                        value={t.remark_options ?? ''}
+                                        onChange={(e) => set('remark_options', e.target.value)}
+                                    />
+                                </Field>
+                            </div>
+                        </Panel>
+
                         <Panel title="Written assessments">
                             <Field label="One per line (up to 5)" hint="e.g. Well-being assessment, Sustainability assessment">
                                 <textarea

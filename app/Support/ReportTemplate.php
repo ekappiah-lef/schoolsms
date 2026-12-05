@@ -54,6 +54,8 @@ class ReportTemplate
             'signatures' => [],
             'assessments' => [],
             'benchmarks' => [],       // benchmarks layout: statement lists as text ("all", or by class id); see Benchmarks
+            'conduct_options' => [],     // conduct to pick from in the remarks (one each); none: typed
+            'remark_options' => '',      // teacher's and headteacher's remarks to pick from: one per line, "#" starts a group
             'benchmark_options' => [],   // remarks offered for each statement (teachers may also type their own)      // written assessments (e.g. WELL-BEING ASSESSMENT): the class teacher writes a paragraph for each
             'footer' => '',
         ];
@@ -149,6 +151,17 @@ class ReportTemplate
         DB::table('report_templates')->updateOrInsert(['class_type_id' => $classTypeId], [
             'settings' => json_encode($t), 'updated_by' => Auth::id(), 'updated_at' => now(), 'created_at' => now(),
         ]);
+    }
+
+    /** The design's lists to pick remarks from: conduct, and the grouped remarks [['label' => ..., 'items' => [...]]]. */
+    public static function choices(array $t): array
+    {
+        $groups = collect(Benchmarks::parse((string) ($t['remark_options'] ?? '')))->map(function ($a) {
+            return ['label' => $a['area'], 'items' => array_column($a['items'], 'text')];
+        })->values()->all();
+        $conduct = array_values(array_filter(array_map('trim', (array) ($t['conduct_options'] ?? []))));
+
+        return ['conduct' => $conduct ? [['label' => '', 'items' => $conduct]] : [], 'remarks' => $groups];
     }
 
     public static function saveOwn(int $id, array $t): void

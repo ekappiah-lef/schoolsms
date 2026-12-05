@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Printer, Save } from 'lucide-react';
 import { Field, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
+import { ChoiceInput } from '@/components/app/choice-input';
 import http, { submitForm } from '@/lib/http';
 import { cn, ordinal } from '@/lib/utils';
 
@@ -145,16 +146,16 @@ export function ReportRemarks({ url, onSaved, next }) {
                             ))}
                             {Object.entries(f.fields).map(([k, label]) => (
                                 <Field key={k} label={sentence(label)}>
-                                    <input className={fieldInput} value={d[k]} maxLength={120} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
+                                    <ChoiceInput value={d[k]} maxLength={120} groups={k === 'conduct' ? f.choices?.conduct : []} onChange={(v) => setD((x) => ({ ...x, [k]: v }))} />
                                 </Field>
                             ))}
                             <Field label="Teacher’s remarks">
-                                <textarea className={cn(fieldInput, 'h-16 py-2')} value={d.t_comment} onChange={(e) => setD({ ...d, t_comment: e.target.value })} />
+                                <ChoiceInput multiline value={d.t_comment} groups={f.choices?.remarks} onChange={(v) => setD((x) => ({ ...x, t_comment: v }))} />
                             </Field>
                         </div>
                     </fieldset>
                     <Field label="Headteacher’s remarks">
-                        <textarea className={cn(fieldInput, 'h-16 py-2')} value={d.p_comment} disabled={!head} onChange={(e) => setD({ ...d, p_comment: e.target.value })} />
+                        <ChoiceInput multiline value={d.p_comment} disabled={!head} groups={f.choices?.remarks} onChange={(v) => setD((x) => ({ ...x, p_comment: v }))} />
                     </Field>
                 </div>
             </div>

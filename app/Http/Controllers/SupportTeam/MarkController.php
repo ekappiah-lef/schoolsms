@@ -197,6 +197,7 @@ class MarkController extends Controller
             'canComment' => Qs::userIsTeamSAT(),
             'canHeadComment' => Qs::userIsAcademicLead(),
             'assessmentNames' => \App\Support\ReportTemplate::for($ctId, $clsId)['assessments'] ?? [],
+            'choices' => \App\Support\ReportTemplate::choices(\App\Support\ReportTemplate::for($ctId, $clsId)),
             'extraFields' => collect(['conduct', 'interests'])->filter(function ($k) use ($ctId, $clsId) { return !empty(\App\Support\ReportTemplate::for($ctId, $clsId)['comments'][$k]); })->mapWithKeys(function ($k) use ($ctId, $clsId) { return [$k => \App\Support\ReportTemplate::for($ctId, $clsId)['comments'][$k.'_label']]; }),
         ];
     }

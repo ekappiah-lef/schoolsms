@@ -482,6 +482,34 @@ class SmokeTest extends TestCase
         }
     }
 
+    public function testRemarksCanBePickedFromTheReportDesign()
+    {
+        $tpl = array_replace(\App\Support\ReportTemplate::defaults(), ['conduct_options' => ['Respectful and well-behaved.', ' ', 'A disciplined student.'], 'remark_options' => "# A. Excellent Performance\nKeep up the excellent work.\n# D. Poor Performance\nMust work harder."]);
+        $c = \App\Support\ReportTemplate::choices($tpl);
+        $this->assertSame([['label' => '', 'items' => ['Respectful and well-behaved.', 'A disciplined student.']]], $c['conduct']);
+        $this->assertSame([['label' => 'A. Excellent Performance', 'items' => ['Keep up the excellent work.']], ['label' => 'D. Poor Performance', 'items' => ['Must work harder.']]], $c['remarks']);
+        $this->assertSame(['conduct' => [], 'remarks' => []], \App\Support\ReportTemplate::choices(\App\Support\ReportTemplate::defaults()));
+
+        // Saved from the design page, served to the remarks window.
+        $type = \App\Models\MyClass::whereNotNull('class_type_id')->value('class_type_id');
+        $sr = $type ? \App\Models\StudentRecord::where('grad', 0)->whereIn('my_class_id', \App\Models\MyClass::where('class_type_id', $type)->pluck('id'))->first() : null;
+        $exam = \Illuminate\Support\Facades\DB::table('exams')->where('year', \App\Helpers\Qs::getCurrentSession())->first();
+        if (!$sr || !$exam) return;
+        $before = \App\Support\SchoolConfig::get('features');
+        \Illuminate\Support\Facades\DB::beginTransaction();
+        try {
+            \App\Support\SchoolConfig::set('features', ['detailed_reports']);
+            $admin = $this->user('super_admin');
+            $this->actingAs($admin)->postJson(route('reports.design.save', $type), ['template' => json_encode(array_replace(\App\Support\ReportTemplate::for((int) $type), ['layout' => 'detailed', 'conduct_options' => ['A disciplined student.'], 'remark_options' => "# A\nWell done."]))])->assertJson(['ok' => true]);
+            $j = $this->actingAs($admin)->getJson(route('marks.remarks.form', [$exam->id, \App\Helpers\Qs::hash($sr->user_id)]))->assertOk()->json('choices');
+            $this->assertSame(['A disciplined student.'], $j['conduct'][0]['items']);
+            $this->assertSame([['label' => 'A', 'items' => ['Well done.']]], $j['remarks']);
+        } finally {
+            \Illuminate\Support\Facades\DB::rollBack();
+            \App\Support\SchoolConfig::set('features', $before);
+        }
+    }
+
     public function testAClassCanHaveItsOwnReportDesignInsideItsClassType()
     {
         $class = \App\Models\MyClass::whereNotNull('class_type_id')->first();
