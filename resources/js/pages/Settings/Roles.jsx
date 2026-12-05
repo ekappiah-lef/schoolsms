@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { Lock, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Lock, Plus, Trash2, X } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
@@ -62,6 +62,7 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
     const [adding, setAdding] = useState([]);
     const [removing, setRemoving] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [open, setOpen] = useState(isNew);
 
     useEffect(() => {
         setName(role.name);
@@ -87,34 +88,42 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
 
     return (
         <section className="rounded-xl border border-border bg-surface shadow-card">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-                {role.builtin ? (
-                    <h2 className="inline-flex items-center gap-1.5 text-md font-semibold">
+            <div className={cn('flex flex-wrap items-center justify-between gap-3 px-5 py-3', open && 'border-b border-border')}>
+                {open && !role.builtin ? (
+                    <input className={cn(fieldInput, 'max-w-xs font-semibold')} value={name} disabled={!role.editable} onChange={(e) => setName(e.target.value)} placeholder="Role name" autoFocus={isNew} />
+                ) : (
+                    <button type="button" onClick={() => setOpen(true)} className="focus-ring inline-flex flex-1 items-center gap-2 rounded-md text-left text-md font-semibold">
                         {!role.editable && <Lock className="size-4 text-fg-subtle" />}
                         {role.name}
-                    </h2>
-                ) : (
-                    <input className={cn(fieldInput, 'max-w-xs font-semibold')} value={name} disabled={!role.editable} onChange={(e) => setName(e.target.value)} placeholder="Role name" autoFocus={isNew} />
+                        <span className="text-xs font-normal text-fg-subtle">{role.members.length}</span>
+                    </button>
                 )}
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                     {isNew && (
                         <Button variant="secondary" onClick={onDone} disabled={busy}>
                             Cancel
                         </Button>
                     )}
-                    {role.deletable && (
+                    {open && role.deletable && (
                         <Button variant="secondary" onClick={() => setRemoving(true)} disabled={busy}>
                             <Trash2 />
                             Delete
                         </Button>
                     )}
-                    {role.editable && (
+                    {open && role.editable && (
                         <Button variant="primary" onClick={save} loading={busy} disabled={!changed}>
                             {isNew ? 'Create role' : 'Save'}
                         </Button>
                     )}
+                    {!isNew && (
+                        <Button size="icon-sm" variant="ghost" aria-label={open ? `Close ${role.name}` : `Open ${role.name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+                            <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
+                        </Button>
+                    )}
                 </div>
             </div>
+            {open && (
+            <>
 
             <div className="columns-1 gap-8 px-5 py-4 sm:columns-2 lg:columns-3">
                 {shown.map((a) => {
@@ -168,6 +177,8 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
                         {!role.members.length && <p className="p-3 text-sm text-fg-muted">No members.</p>}
                     </div>
                 </div>
+            )}
+            </>
             )}
 
             <ConfirmDialog
