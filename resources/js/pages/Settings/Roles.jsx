@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { ChevronDown, Lock, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,7 @@ export default function Roles({ areas, roles, tickable, canManage, staff, urls }
                     }
                 />
 
+                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
                 {adding && (
                     <RoleCard
                         role={{ id: null, name: '', builtin: false, editable: true, deletable: false, reach: tickable, ticked: [], members: [] }}
@@ -50,6 +51,7 @@ export default function Roles({ areas, roles, tickable, canManage, staff, urls }
                 {roles.map((r) => (
                     <RoleCard key={r.id} role={r} areas={areas} tickable={tickable} canManage={canManage} staff={staff} urls={urls} />
                 ))}
+                </div>
             </div>
         </>
     );
@@ -73,7 +75,7 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
     const shown = role.builtin ? areas : areas.map((a) => ({ ...a, items: a.items.filter((i) => tickable.includes(i.key)) })).filter((a) => a.items.length);
     const can = (k) => role.editable && role.reach.includes(k);
     const toggle = (keys, on) => setTicked((t) => (on ? [...new Set([...t, ...keys])] : t.filter((k) => !keys.includes(k))));
-    const changed = isNew || name !== role.name || ticked.length !== role.ticked.length || ticked.some((k) => !role.ticked.includes(k));
+    const changed = isNew || ticked.length !== role.ticked.length || ticked.some((k) => !role.ticked.includes(k));
 
     const run = async (fn) => {
         setBusy(true);
@@ -87,15 +89,17 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
         run(() => send(isNew ? urls.store : urls.update.replace(':id', role.id), { name, permissions: ticked.join(',') }, isNew ? 'post' : 'put')).then((r) => r && onDone?.());
 
     return (
-        <section className="rounded-xl border border-border bg-surface shadow-card">
-            <div className={cn('flex flex-wrap items-center justify-between gap-3 px-5 py-3', open && 'border-b border-border')}>
-                {open && !role.builtin ? (
-                    <input className={cn(fieldInput, 'max-w-xs font-semibold')} value={name} disabled={!role.editable} onChange={(e) => setName(e.target.value)} placeholder="Role name" autoFocus={isNew} />
+        <section className={cn(open && 'bg-muted/30')}>
+            <div className={cn('flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors', open ? 'border-b border-border bg-muted/60' : 'hover:bg-muted/40')}>
+                {isNew ? (
+                    <input className={cn(fieldInput, 'max-w-xs font-semibold')} value={name} onChange={(e) => setName(e.target.value)} placeholder="Role name" autoFocus />
                 ) : (
-                    <button type="button" onClick={() => setOpen(true)} className="focus-ring inline-flex flex-1 items-center gap-2 rounded-md text-left text-md font-semibold">
-                        {!role.editable && <Lock className="size-4 text-fg-subtle" />}
-                        {role.name}
-                        <span className="text-xs font-normal text-fg-subtle">{role.members.length}</span>
+                    <button type="button" onClick={() => setOpen(!open)} className="focus-ring flex flex-1 items-center gap-3 rounded-md text-left">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            {role.editable ? <ShieldCheck className="size-[18px]" /> : <Lock className="size-4" />}
+                        </span>
+                        <span className="text-sm font-semibold">{role.name}</span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-fg-muted">{role.members.length}</span>
                     </button>
                 )}
                 <div className="flex items-center gap-2">
@@ -125,7 +129,7 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
             {open && (
             <>
 
-            <div className="columns-1 gap-8 px-5 py-4 sm:columns-2 lg:columns-3">
+            <div className="columns-1 gap-8 bg-surface px-5 py-4 sm:columns-2 lg:columns-3">
                 {shown.map((a) => {
                     const keys = a.items.map((i) => i.key).filter(can);
                     const reachable = a.items.filter((i) => role.reach.includes(i.key));
@@ -153,7 +157,7 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
             </div>
 
             {!role.builtin && !isNew && (
-                <div className="border-t border-border px-5 py-4">
+                <div className="border-t border-border bg-surface px-5 py-4">
                     <h3 className="mb-3 text-sm font-semibold">Members</h3>
                     {canManage && (
                         <div className="mb-3 flex gap-2">

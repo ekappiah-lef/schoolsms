@@ -84,8 +84,7 @@ class RoleController extends Controller
             $off = array_values(array_diff(Permissions::reach($role->base), $this->ticks($req), $this->isOwnRole($role) ? ['roles'] : []));
             DB::table('roles')->where('id', $role->id)->update(['permissions' => json_encode((object) array_fill_keys($off, 'off')), 'updated_at' => now()]);
         } else {
-            $req->validate(['name' => 'required|string|max:60|unique:roles,name,'.$role->id]);
-            DB::table('roles')->where('id', $role->id)->update(['name' => trim($req->name), 'permissions' => $this->granted($req), 'updated_at' => now()]);
+            DB::table('roles')->where('id', $role->id)->update(['permissions' => $this->granted($req), 'updated_at' => now()]);   // the name is kept
         }
         Permissions::forget();
 
