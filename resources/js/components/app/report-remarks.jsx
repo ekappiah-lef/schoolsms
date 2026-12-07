@@ -133,7 +133,7 @@ export function ReportRemarks({ url, onSaved, next }) {
                             {f.assessmentNames.map((n) => (
                                 <Field key={n} label={sentence(n)}>
                                     <textarea
-                                        className={cn(fieldInput, 'h-20 py-2')}
+                                        className={cn(fieldInput, 'h-14 py-2 text-sm')}
                                         value={d.assessments[n] ?? ''}
                                         maxLength={1000}
                                         onChange={(e) => setD((x) => ({ ...x, assessments: { ...x.assessments, [n]: e.target.value } }))}

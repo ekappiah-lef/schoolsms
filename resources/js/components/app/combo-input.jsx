@@ -12,6 +12,8 @@ export function ComboInput({ value = '', onChange, options, groups, multiline = 
     const [open, setOpen] = useState(false);
     const [filter, setFilter] = useState(false);
     const anchor = useRef(null);
+    const touchY = useRef(0);
+    const locked = () => !!anchor.current?.closest('[role=dialog]');
     const all = groups ?? [{ label: '', items: options ?? [] }];
     const q = String(value ?? '').trim().toLowerCase();
     const shown = all
@@ -80,6 +82,15 @@ export function ComboInput({ value = '', onChange, options, groups, multiline = 
                     sideOffset={4}
                     onOpenAutoFocus={(e) => e.preventDefault()}
                     onInteractOutside={(e) => anchor.current?.contains(e.target) && e.preventDefault()}
+                    // Inside a pop-up window the page's scroll lock swallows the wheel, so the list scrolls itself.
+                    onWheel={(e) => locked() && (e.currentTarget.scrollTop += e.deltaY)}
+                    onTouchStart={(e) => (touchY.current = e.touches[0].clientY)}
+                    onTouchMove={(e) => {
+                        if (!locked()) return;
+                        const y = e.touches[0].clientY;
+                        e.currentTarget.scrollTop += touchY.current - y;
+                        touchY.current = y;
+                    }}
                     className="z-[60] max-h-60 w-[var(--radix-popover-trigger-width)] min-w-48 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg data-[state=open]:animate-pop-in"
                 >
                     {shown.map((g, gi) => (
