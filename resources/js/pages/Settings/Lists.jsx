@@ -1,172 +1,244 @@
-import { useEffect, useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { useState } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { ChevronDown, Plus, X } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
-import { ModuleHeader, fieldInput } from '@/components/app/module';
+import { Field, ModuleHeader, fieldInput } from '@/components/app/module';
+import { ComboInput } from '@/components/app/combo-input';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog, Modal } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { submitForm } from '@/lib/http';
 import { cn } from '@/lib/utils';
 
-async function send(url, data) {
-    const r = await submitForm(url, data, { method: 'put' });
-    r.ok ? toast.success(r.message) : toast.error(r.message);
-    if (r.ok) router.reload({ preserveScroll: true });
-    return r.ok;
-}
 
-/** Dropdown lists: everything people pick from, kept by the school. */
+/** Dropdown lists: groups → lists → items, each a table. */
 export default function Lists({ designs, designLists, groups, urls }) {
-    const [designId, setDesignId] = useState(designs[0]?.id ?? '');
-    const design = designs.find((d) => d.id === designId);
+    const { url } = usePage();
+    const q = Object.fromEntries(new URLSearchParams(url.split('?')[1] ?? ''));
+    const go = (params) => router.get(url.split('?')[0], params, { preserveState: true });
+
+    const all = [
+        ...(designs.length ? [{ key: 'report', label: 'Report cards', lists: designLists.map((l) => ({ ...l, report: true })) }] : []),
+        ...groups.map((g) => ({ ...g, lists: g.lists.map((l) => ({ ...l, report: false })) })),
+    ];
+    const group = all.find((g) => g.key === q.group);
+    const list = group?.lists.find((l) => l.key === q.list);
+    const design = designs.find((d) => d.id === q.design) ?? designs[0];
+
+    const crumbs = ['Administration', 'System', 'Dropdown lists', group?.label, list?.label].filter(Boolean);
 
     return (
         <>
             <Head title="Dropdown lists" />
-            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
-                <ModuleHeader crumbs={['Administration', 'System', 'Dropdown lists']} title="Dropdown lists" />
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+                <ModuleHeader
+                    crumbs={crumbs}
+                    title={list?.label ?? group?.label ?? 'Dropdown lists'}
+                    aside={
+                        group && (
+                            <Button variant="secondary" onClick={() => go(list ? { group: group.key } : {})}>
+                                <ArrowLeft />
+                                Back
+                            </Button>
+                        )
+                    }
+                />
 
-                {design && (
-                    <section className="flex flex-col gap-3">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <h2 className="text-md font-semibold">Report cards</h2>
-                            <Select className="w-72" value={designId} onChange={setDesignId} options={designs.map((d) => ({ value: d.id, label: d.name }))} />
-                        </div>
-                        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-                            {designLists
-                                .filter((l) => l.key !== 'benchmark_options' || design.benchmarks)
-                                .map((l) =>
-                                    l.grouped ? (
-                                        <GroupedList key={design.id + l.key} label={l.label} groups={design.lists[l.key]} onSave={(g) => send(urls.design, { design: design.id, field: l.key, items: JSON.stringify(g) })} />
-                                    ) : (
-                                        <FlatList key={design.id + l.key} label={l.label} items={design.lists[l.key]} onSave={(items) => send(urls.design, { design: design.id, field: l.key, items: JSON.stringify(items) })} />
-                                    ),
-                                )}
-                        </div>
-                    </section>
+                {!group && <NameTable rows={all.map((g) => ({ key: g.key, label: g.label }))} header="Lists" onOpen={(k) => go({ group: k })} />}
+
+                {group && !list && (
+                    <NameTable
+                        rows={group.lists.filter((l) => l.key !== 'benchmark_options' || designs.some((d) => d.benchmarks)).map((l) => ({ key: l.key, label: l.label }))}
+                        header={group.label}
+                        onOpen={(k) => go({ group: group.key, list: k })}
+                    />
                 )}
 
-                {groups.map((g) => (
-                    <section key={g.key} className="flex flex-col gap-3">
-                        <h2 className="text-md font-semibold">{g.label}</h2>
-                        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-                            {g.lists.map((l) => (
-                                <FlatList key={l.key} label={l.label} items={l.items} onSave={(items) => send(urls.list, { key: l.key, items: JSON.stringify(items) })} />
-                            ))}
-                        </div>
-                    </section>
-                ))}
+                {list && (
+                    <ItemsTable
+                        key={list.key + (list.report ? design?.id : '')}
+                        list={list}
+                        items={list.report ? design.lists[list.key] : list.items}
+                        designs={list.report ? designs.filter((d) => list.key !== 'benchmark_options' || d.benchmarks) : null}
+                        design={design}
+                        onDesign={(id) => go({ group: group.key, list: list.key, design: id })}
+                        save={(items) =>
+                            list.report
+                                ? submitForm(urls.design, { design: design.id, field: list.key, items: JSON.stringify(items) }, { method: 'put' })
+                                : submitForm(urls.list, { key: list.key, items: JSON.stringify(items) }, { method: 'put' })
+                        }
+                    />
+                )}
             </div>
         </>
     );
 }
 
-function Row({ label, count, open, onToggle, children }) {
+function Table({ head, children }) {
     return (
-        <div className={cn(open && 'bg-muted/30')}>
-            <button type="button" onClick={onToggle} className={cn('focus-ring flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors', open ? 'border-b border-border bg-muted/60' : 'hover:bg-muted/40')}>
-                <span className="flex items-center gap-3">
-                    <span className="text-sm font-semibold">{label}</span>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-fg-muted">{count}</span>
-                </span>
-                <ChevronDown className={cn('size-4 text-fg-subtle transition-transform', open && 'rotate-180')} />
-            </button>
-            {open && <div className="bg-surface px-5 py-4">{children}</div>}
+        <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+            <table className="w-full text-sm">
+                <thead className="border-b border-border bg-muted/60 text-left text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                    <tr>{head}</tr>
+                </thead>
+                <tbody className="divide-y divide-border">{children}</tbody>
+            </table>
         </div>
     );
 }
 
-/** Items with a remove button each, and a box to add more. */
-function Items({ items, onChange, multiline = false }) {
-    const [text, setText] = useState('');
-    const add = () => {
-        const v = text.trim();
-        if (!v) return;
-        if (!items.some((i) => i.toLowerCase() === v.toLowerCase())) onChange([...items, v]);
-        setText('');
-    };
+function NameTable({ rows, header, onOpen }) {
     return (
-        <div className="flex flex-col gap-3">
-            <div className="divide-y divide-border rounded-lg border border-border">
-                {items.map((i, n) => (
-                    <div key={i + n} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                        <span className="min-w-0">{i}</span>
-                        <Button size="icon-sm" variant="ghost" aria-label={`Remove ${i}`} onClick={() => onChange(items.filter((_, x) => x !== n))}>
-                            <X />
+        <Table
+            head={
+                <>
+                    <th className="px-5 py-3">{header}</th>
+                    <th className="w-24 px-5 py-3" />
+                </>
+            }
+        >
+            {rows.map((r) => (
+                <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => onOpen(r.key)}>
+                    <td className="px-5 py-3 font-medium">{r.label}</td>
+                    <td className="px-5 py-2 text-right">
+                        <Button size="icon-sm" variant="ghost" aria-label={`Open ${r.label}`}>
+                            <Pencil />
                         </Button>
-                    </div>
-                ))}
-                {!items.length && <p className="p-3 text-sm text-fg-muted">Nothing yet.</p>}
-            </div>
-            <div className="flex gap-2">
-                {multiline ? (
-                    <textarea className={cn(fieldInput, 'h-16 flex-1 py-2')} value={text} onChange={(e) => setText(e.target.value)} />
-                ) : (
-                    <input className={cn(fieldInput, 'flex-1')} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
-                )}
-                <Button variant="secondary" onClick={add} disabled={!text.trim()}>
+                    </td>
+                </tr>
+            ))}
+        </Table>
+    );
+}
+
+/** A list's items: number, item (and group for remarks), edit and delete. Grouped lists are kept as [{label, items}]. */
+function ItemsTable({ list, items, designs, design, onDesign, save }) {
+    const rows = list.grouped ? items.flatMap((g) => g.items.map((text) => ({ text, group: g.label }))) : items.map((text) => ({ text, group: '' }));
+    const groupNames = list.grouped ? [...new Set(items.map((g) => g.label).filter(Boolean))] : [];
+    const [editing, setEditing] = useState(null); // { index | null, text, group }
+    const [removing, setRemoving] = useState(null);
+    const [busy, setBusy] = useState(false);
+
+    const store = async (next) => {
+        const value = list.grouped
+            ? [...new Set(next.map((r) => r.group))].map((label) => ({ label, items: next.filter((r) => r.group === label).map((r) => r.text) }))
+            : next.map((r) => r.text);
+        setBusy(true);
+        const r = await save(value);
+        setBusy(false);
+        if (!r.ok) return toast.error(r.message), false;
+        toast.success(r.message);
+        router.reload({ preserveScroll: true });
+        return true;
+    };
+
+    const submit = async () => {
+        const text = editing.text.trim();
+        if (!text) return;
+        const row = { text, group: (editing.group ?? '').trim() };
+        const next = editing.index === null ? [...rows, row] : rows.map((r, i) => (i === editing.index ? row : r));
+        if ((await store(next)) !== false) setEditing(null);
+    };
+
+    return (
+        <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                {designs ? <Select className="w-72" value={design.id} onChange={onDesign} options={designs.map((d) => ({ value: d.id, label: d.name }))} /> : <span />}
+                <Button variant="primary" onClick={() => setEditing({ index: null, text: '', group: groupNames[groupNames.length - 1] ?? '' })}>
                     <Plus />
                     Add
                 </Button>
             </div>
-        </div>
-    );
-}
 
-function FlatList({ label, items, onSave }) {
-    const [open, setOpen] = useState(false);
-    return (
-        <Row label={label} count={items.length} open={open} onToggle={() => setOpen(!open)}>
-            <Items items={items} onChange={onSave} />
-        </Row>
-    );
-}
-
-/** Remarks in groups (e.g. by grade): each group has a name and its remarks. */
-function GroupedList({ label, groups, onSave }) {
-    const [open, setOpen] = useState(false);
-    const [g, setG] = useState(groups);
-    const [busy, setBusy] = useState(false);
-    useEffect(() => setG(groups), [groups]);
-    const count = groups.reduce((n, x) => n + x.items.length, 0);
-    const changed = JSON.stringify(g) !== JSON.stringify(groups);
-    const set = (i, v) => setG((x) => x.map((y, n) => (n === i ? { ...y, ...v } : y)));
-
-    return (
-        <Row label={label} count={count} open={open} onToggle={() => setOpen(!open)}>
-            <div className="flex flex-col gap-5">
-                {g.map((grp, i) => (
-                    <div key={i} className="flex flex-col gap-3 rounded-lg border border-border p-3">
-                        <div className="flex items-center gap-2">
-                            <input className={cn(fieldInput, 'max-w-sm font-semibold')} value={grp.label} placeholder="Group name" maxLength={60} onChange={(e) => set(i, { label: e.target.value })} />
-                            <Button size="icon-sm" variant="ghost" aria-label="Remove group" onClick={() => setG((x) => x.filter((_, n) => n !== i))}>
-                                <X />
-                            </Button>
-                        </div>
-                        <Items multiline items={grp.items} onChange={(items) => set(i, { items })} />
-                    </div>
+            <Table
+                head={
+                    <>
+                        <th className="w-14 px-5 py-3">No.</th>
+                        <th className="px-3 py-3">Item</th>
+                        {list.grouped && <th className="px-3 py-3">Group</th>}
+                        <th className="w-28 px-5 py-3" />
+                    </>
+                }
+            >
+                {rows.map((r, i) => (
+                    <tr key={i} className="hover:bg-muted/40">
+                        <td className="tabular px-5 py-2.5 text-fg-subtle">{i + 1}</td>
+                        <td className="px-3 py-2.5">{r.text}</td>
+                        {list.grouped && <td className="px-3 py-2.5 text-fg-muted">{r.group}</td>}
+                        <td className="px-5 py-1.5">
+                            <div className="flex justify-end gap-1">
+                                <Button size="icon-sm" variant="ghost" aria-label={`Edit ${r.text}`} onClick={() => setEditing({ index: i, ...r })}>
+                                    <Pencil />
+                                </Button>
+                                <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.text}`} onClick={() => setRemoving(i)}>
+                                    <Trash2 />
+                                </Button>
+                            </div>
+                        </td>
+                    </tr>
                 ))}
-                <div className="flex justify-between gap-2">
-                    <Button variant="secondary" onClick={() => setG((x) => [...x, { label: '', items: [] }])}>
-                        <Plus />
-                        Add group
-                    </Button>
-                    <Button
-                        variant="primary"
-                        disabled={!changed}
-                        loading={busy}
-                        onClick={async () => {
-                            setBusy(true);
-                            await onSave(g);
-                            setBusy(false);
-                        }}
-                    >
-                        Save
-                    </Button>
-                </div>
-            </div>
-        </Row>
+                {!rows.length && (
+                    <tr>
+                        <td colSpan={list.grouped ? 4 : 3} className="px-5 py-4 text-fg-muted">
+                            Nothing yet.
+                        </td>
+                    </tr>
+                )}
+            </Table>
+
+            <Modal
+                open={!!editing}
+                onOpenChange={(o) => !o && !busy && setEditing(null)}
+                title={editing?.index === null ? 'Add' : 'Edit'}
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setEditing(null)} disabled={busy}>
+                            Cancel
+                        </Button>
+                        <Button variant="primary" onClick={submit} loading={busy} disabled={!editing?.text.trim()}>
+                            Save
+                        </Button>
+                    </>
+                }
+            >
+                {editing && (
+                    <div className="flex flex-col gap-4">
+                        <Field label="Item" required>
+                            {list.grouped ? (
+                                <textarea className={cn(fieldInput, 'h-24 py-2')} value={editing.text} maxLength={500} autoFocus onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+                            ) : (
+                                <input
+                                    className={fieldInput}
+                                    value={editing.text}
+                                    maxLength={120}
+                                    autoFocus
+                                    onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                                />
+                            )}
+                        </Field>
+                        {list.grouped && (
+                            <Field label="Group">
+                                <ComboInput options={groupNames} value={editing.group} maxLength={60} onChange={(v) => setEditing({ ...editing, group: v })} />
+                            </Field>
+                        )}
+                    </div>
+                )}
+            </Modal>
+
+            <ConfirmDialog
+                open={removing !== null}
+                onOpenChange={(o) => !o && setRemoving(null)}
+                title={removing !== null ? `Delete “${rows[removing]?.text}”?` : ''}
+                confirmLabel="Delete"
+                loading={busy}
+                onConfirm={async () => {
+                    await store(rows.filter((_, i) => i !== removing));
+                    setRemoving(null);
+                }}
+            />
+        </>
     );
 }
 
