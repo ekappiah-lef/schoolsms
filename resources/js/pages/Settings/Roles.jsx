@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { ChevronDown, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
@@ -17,63 +17,136 @@ async function send(url, data, method) {
     return r.ok ? r : null;
 }
 
-/** Roles and permissions: every role on one page, each with its ticks and members. */
+/** Roles and permissions: a table of roles; a role opens on its own page with its ticks and members. */
 export default function Roles({ areas, roles, tickable, canManage, staff, urls }) {
-    const [adding, setAdding] = useState(false);
+    const { url } = usePage();
+    const params = new URLSearchParams(url.split('?')[1] ?? '');
+    const view = params.get('role'); // role id, 'new', or none
+    const go = (role) => router.get(url.split('?')[0], role ? { role } : {}, { preserveState: true });
+    const role = roles.find((r) => String(r.id) === view);
 
     return (
         <>
             <Head title="Roles and permissions" />
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
                 <ModuleHeader
-                    crumbs={['Administration', 'System', 'Roles and permissions']}
-                    title="Roles and permissions"
+                    crumbs={['Administration', 'System', 'Roles and permissions', role?.name ?? (view === 'new' ? 'New role' : null)].filter(Boolean)}
+                    title={role?.name ?? (view === 'new' ? 'New role' : 'Roles and permissions')}
                     aside={
-                        canManage && (
-                            <Button variant="primary" onClick={() => setAdding(true)} disabled={adding}>
-                                <Plus />
-                                New role
+                        view ? (
+                            <Button variant="secondary" onClick={() => go(null)}>
+                                <ArrowLeft />
+                                Back
                             </Button>
+                        ) : (
+                            canManage && (
+                                <Button variant="primary" onClick={() => go('new')}>
+                                    <Plus />
+                                    New role
+                                </Button>
+                            )
                         )
                     }
                 />
-
-                <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-                    <RoleList areas={areas} roles={roles} tickable={tickable} canManage={canManage} staff={staff} urls={urls} adding={adding} onAdded={() => setAdding(false)} />
-                </div>
+                <RoleList areas={areas} roles={roles} tickable={tickable} canManage={canManage} staff={staff} urls={urls} open={view} onOpen={go} />
             </div>
         </>
     );
 }
 
-/** The roles, one under another (also used on a school's page in the Control Centre). */
-export function RoleList({ areas, roles, tickable, canManage, staff, urls, adding, onAdded }) {
-    return (
-        <div className="divide-y divide-border">
-            {adding && (
+/**
+ * The roles as a table; one opens in its place (also used on a school's page in the Control Centre).
+ * `open` is a role id or 'new'; without onOpen the list keeps its own choice.
+ */
+export function RoleList({ areas, roles, tickable, canManage, staff, urls, open: openProp, onOpen, adding, onAdded }) {
+    const [own, setOwn] = useState(null);
+    const open = onOpen ? openProp : adding ? 'new' : own;
+    const choose = (v) => {
+        if (onOpen) return onOpen(v);
+        if (v !== 'new' && adding) onAdded?.();
+        if (v === 'new') return;
+        setOwn(v === 'new' ? null : v);
+    };
+    const [removing, setRemoving] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const role = open === 'new' ? { id: null, name: '', builtin: false, editable: true, deletable: false, reach: tickable, ticked: [], members: [] } : roles.find((r) => String(r.id) === String(open));
+
+    if (role) {
+        return (
+            <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
                 <RoleCard
-                    role={{ id: null, name: '', builtin: false, editable: true, deletable: false, reach: tickable, ticked: [], members: [] }}
+                    key={role.id ?? 'new'}
+                    role={role}
                     areas={areas}
                     tickable={tickable}
+                    canManage={canManage}
+                    staff={staff}
                     urls={urls}
-                    onDone={onAdded}
+                    showBack={!onOpen}
+                    onBack={() => choose(null)}
+                    onDone={(r) => (role.id === null ? choose(r?.data?.id ?? null) : null)}
+                    onDeleted={() => choose(null)}
                 />
-            )}
-            {roles.map((r) => (
-                <RoleCard key={r.id} role={r} areas={areas} tickable={tickable} canManage={canManage} staff={staff} urls={urls} />
-            ))}
+            </div>
+        );
+    }
+
+    return (
+        <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+            <table className="w-full text-sm">
+                <thead className="border-b border-border bg-muted/60 text-left text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                    <tr>
+                        <th className="px-5 py-3">Role</th>
+                        <th className="w-32 px-3 py-3">Members</th>
+                        <th className="w-28 px-5 py-3" />
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                    {roles.map((r) => (
+                        <tr key={r.id} className="cursor-pointer hover:bg-muted/40" onClick={() => choose(String(r.id))}>
+                            <td className="px-5 py-3 font-medium">{r.name}</td>
+                            <td className="tabular px-3 py-3 text-fg-muted">{r.builtin ? '' : r.members.length}</td>
+                            <td className="px-5 py-1.5">
+                                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                                    <Button size="icon-sm" variant="ghost" aria-label={`Open ${r.name}`} onClick={() => choose(String(r.id))}>
+                                        <Pencil />
+                                    </Button>
+                                    {r.deletable && (
+                                        <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => setRemoving(r)}>
+                                            <Trash2 />
+                                        </Button>
+                                    )}
+                                </div>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            <ConfirmDialog
+                open={!!removing}
+                onOpenChange={(o) => !o && setRemoving(null)}
+                title={removing ? `Delete ${removing.name}?` : ''}
+                confirmLabel="Delete"
+                loading={busy}
+                onConfirm={async () => {
+                    setBusy(true);
+                    const r = await send(urls.destroy.replace(':id', removing.id), {}, 'delete');
+                    setBusy(false);
+                    setRemoving(null);
+                    if (r) router.reload({ preserveScroll: true });
+                }}
+            />
         </div>
     );
 }
 
-function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }) {
+function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone, onDeleted, showBack, onBack }) {
     const isNew = role.id === null;
     const [name, setName] = useState(role.name);
     const [ticked, setTicked] = useState(role.ticked);
     const [adding, setAdding] = useState([]);
     const [removing, setRemoving] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [open, setOpen] = useState(isNew);
 
     useEffect(() => {
         setName(role.name);
@@ -95,45 +168,36 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
     };
 
     const save = () =>
-        run(() => send(isNew ? urls.store : urls.update.replace(':id', role.id), { name, permissions: ticked.join(',') }, isNew ? 'post' : 'put')).then((r) => r && onDone?.());
+        run(() => send(isNew ? urls.store : urls.update.replace(':id', role.id), { name, permissions: ticked.join(',') }, isNew ? 'post' : 'put')).then((r) => r && onDone?.(r));
 
     return (
-        <section className={cn(open && 'bg-muted/30')}>
-            <div className={cn('flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors', open ? 'border-b border-border bg-muted/60' : 'hover:bg-muted/40')}>
+        <section>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/60 px-5 py-3.5">
                 {isNew ? (
                     <input className={cn(fieldInput, 'max-w-xs font-semibold')} value={name} onChange={(e) => setName(e.target.value)} placeholder="Role name" autoFocus />
                 ) : (
-                    <button type="button" onClick={() => setOpen(!open)} className="focus-ring flex flex-1 items-center gap-3 rounded-md text-left">
-                        <span className="text-sm font-semibold">{role.name}</span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-fg-muted">{role.members.length}</span>
-                    </button>
+                    <span className="text-sm font-semibold">{role.name}</span>
                 )}
                 <div className="flex items-center gap-2">
-                    {isNew && (
-                        <Button variant="secondary" onClick={onDone} disabled={busy}>
-                            Cancel
+                    {showBack && (
+                        <Button variant="secondary" onClick={onBack} disabled={busy}>
+                            <ArrowLeft />
+                            Back
                         </Button>
                     )}
-                    {open && role.deletable && (
+                    {role.deletable && (
                         <Button variant="secondary" onClick={() => setRemoving(true)} disabled={busy}>
                             <Trash2 />
                             Delete
                         </Button>
                     )}
-                    {open && role.editable && (
+                    {role.editable && (
                         <Button variant="primary" onClick={save} loading={busy} disabled={!changed}>
                             {isNew ? 'Create role' : 'Save'}
                         </Button>
                     )}
-                    {!isNew && (
-                        <Button size="icon-sm" variant="ghost" aria-label={open ? `Close ${role.name}` : `Open ${role.name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-                            <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
-                        </Button>
-                    )}
                 </div>
             </div>
-            {open && (
-            <>
 
             <div className="columns-1 gap-8 bg-surface px-5 py-4 sm:columns-2 lg:columns-3">
                 {shown.map((a) => {
@@ -188,8 +252,6 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
                     </div>
                 </div>
             )}
-            </>
-            )}
 
             <ConfirmDialog
                 open={removing}
@@ -197,7 +259,7 @@ function RoleCard({ role, areas, tickable, canManage, staff = [], urls, onDone }
                 title={`Delete ${role.name}?`}
                 confirmLabel="Delete"
                 loading={busy}
-                onConfirm={() => run(() => send(urls.destroy.replace(':id', role.id), {}, 'delete')).then(() => setRemoving(false))}
+                onConfirm={() => run(() => send(urls.destroy.replace(':id', role.id), {}, 'delete')).then((r) => (setRemoving(false), r && onDeleted?.()))}
             />
         </section>
     );
