@@ -55,6 +55,7 @@ class ReportTemplate
             'assessments' => [],
             'benchmarks' => [],       // benchmarks layout: statement lists as text ("all", or by class id); see Benchmarks
             'conduct_options' => [],     // conduct to pick from in the remarks (one each); none: typed
+            'interest_options' => [],    // interests to pick from; none: typed
             'remark_options' => '',      // teacher's and headteacher's remarks to pick from: one per line, "#" starts a group
             'benchmark_options' => [],   // remarks offered for each statement (teachers may also type their own)      // written assessments (e.g. WELL-BEING ASSESSMENT): the class teacher writes a paragraph for each
             'footer' => '',
@@ -159,9 +160,12 @@ class ReportTemplate
         $groups = collect(Benchmarks::parse((string) ($t['remark_options'] ?? '')))->map(function ($a) {
             return ['label' => $a['area'], 'items' => array_column($a['items'], 'text')];
         })->values()->all();
-        $conduct = array_values(array_filter(array_map('trim', (array) ($t['conduct_options'] ?? []))));
+        $list = function ($k) use ($t) {
+            $items = array_values(array_filter(array_map('trim', (array) ($t[$k] ?? []))));
+            return $items ? [['label' => '', 'items' => $items]] : [];
+        };
 
-        return ['conduct' => $conduct ? [['label' => '', 'items' => $conduct]] : [], 'remarks' => $groups];
+        return ['conduct' => $list('conduct_options'), 'interests' => $list('interest_options'), 'remarks' => $groups];
     }
 
     public static function saveOwn(int $id, array $t): void

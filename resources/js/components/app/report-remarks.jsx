@@ -4,6 +4,7 @@ import { Printer, Save } from 'lucide-react';
 import { Field, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
 import { ChoiceInput } from '@/components/app/choice-input';
+import { ComboInput } from '@/components/app/combo-input';
 import http, { submitForm } from '@/lib/http';
 import { cn, ordinal } from '@/lib/utils';
 
@@ -56,11 +57,6 @@ export function ReportRemarks({ url, onSaved, next }) {
 
     return (
         <div className="flex max-h-[70vh] flex-col">
-            <datalist id="benchmark-options">
-                {f.options.map((o) => (
-                    <option key={o} value={o} />
-                ))}
-            </datalist>
             <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5">
                 <div className="flex flex-col gap-5 pb-2">
                     {f.results.subjects.length > 0 && (
@@ -120,12 +116,12 @@ export function ReportRemarks({ url, onSaved, next }) {
                                                 <span className="tabular mr-2 text-fg-subtle">{it.no}</span>
                                                 {it.text}
                                             </span>
-                                            <input
-                                                list="benchmark-options"
-                                                className={cn(fieldInput, 'h-9')}
+                                            <ComboInput
+                                                options={f.options}
+                                                className="h-9"
                                                 value={d.remarks[it.text] ?? ''}
                                                 maxLength={60}
-                                                onChange={(e) => setD((x) => ({ ...x, remarks: { ...x.remarks, [it.text]: e.target.value } }))}
+                                                onChange={(v) => setD((x) => ({ ...x, remarks: { ...x.remarks, [it.text]: v } }))}
                                             />
                                         </div>
                                     ))}
@@ -146,7 +142,7 @@ export function ReportRemarks({ url, onSaved, next }) {
                             ))}
                             {Object.entries(f.fields).map(([k, label]) => (
                                 <Field key={k} label={sentence(label)}>
-                                    <ChoiceInput value={d[k]} maxLength={120} groups={k === 'conduct' ? f.choices?.conduct : []} onChange={(v) => setD((x) => ({ ...x, [k]: v }))} />
+                                    <ChoiceInput value={d[k]} maxLength={120} groups={f.choices?.[k === 'interests' ? 'interests' : k] ?? []} onChange={(v) => setD((x) => ({ ...x, [k]: v }))} />
                                 </Field>
                             ))}
                             <Field label="Teacher’s remarks">

@@ -488,7 +488,7 @@ class SmokeTest extends TestCase
         $c = \App\Support\ReportTemplate::choices($tpl);
         $this->assertSame([['label' => '', 'items' => ['Respectful and well-behaved.', 'A disciplined student.']]], $c['conduct']);
         $this->assertSame([['label' => 'A. Excellent Performance', 'items' => ['Keep up the excellent work.']], ['label' => 'D. Poor Performance', 'items' => ['Must work harder.']]], $c['remarks']);
-        $this->assertSame(['conduct' => [], 'remarks' => []], \App\Support\ReportTemplate::choices(\App\Support\ReportTemplate::defaults()));
+        $this->assertSame(['conduct' => [], 'interests' => [], 'remarks' => []], \App\Support\ReportTemplate::choices(\App\Support\ReportTemplate::defaults()));
 
         // Saved from the design page, served to the remarks window.
         $type = \App\Models\MyClass::whereNotNull('class_type_id')->value('class_type_id');

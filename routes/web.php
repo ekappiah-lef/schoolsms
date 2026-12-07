@@ -134,6 +134,9 @@ Route::group(['middleware' => 'auth'], function () {
         Route::post('departments', 'DepartmentController@store')->name('departments.store');
         Route::put('departments/{department}', 'DepartmentController@update')->name('departments.update');
         Route::delete('departments/{department}', 'DepartmentController@destroy')->name('departments.destroy');
+        Route::get('lists', 'ListController@index')->name('lists.index');
+        Route::put('lists', 'ListController@save')->name('lists.save');
+        Route::put('lists/report', 'ListController@saveDesign')->name('lists.design');
         Route::get('roles', 'RoleController@index')->name('roles.index');
         Route::post('roles', 'RoleController@store')->name('roles.store');
         Route::put('roles/{role}', 'RoleController@update')->name('roles.update');

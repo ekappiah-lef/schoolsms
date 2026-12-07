@@ -746,7 +746,7 @@ function ItemDialog({ item, categories, urls, onClose, onSaved }) {
                     <Select
                         value={d.category}
                         onChange={(v) => setD({ ...d, category: v })}
-                        options={categories.map((c) => ({
+                        options={[...new Set([...categories, d.category].filter(Boolean))].map((c) => ({
                             value: c,
                             label: c,
                         }))}

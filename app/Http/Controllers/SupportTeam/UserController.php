@@ -125,6 +125,7 @@ class UserController extends Controller
         $staff = \DB::table('staff_records')->whereIn('user_id', $users->pluck('id'))->get(['user_id', 'employment_type', 'job_title'])->keyBy('user_id');
 
         return [
+            'jobTitles' => \App\Support\Lists::get('job_titles'),
             'userTypes' => $types->map(function ($t) { return ['id' => Qs::hash($t->id), 'title' => $t->title, 'name' => $t->name]; })->values(),
             'users' => $users->map(function ($u) use ($isSA, $roleNames, $typeNames, $staffView, $allowed, $classTeacherOf, $subjectsOf, $staff) {
                 $h = Qs::hash($u->id);
@@ -241,6 +242,7 @@ class UserController extends Controller
 
         $user_is_staff = in_array($user_type, Qs::getStaff());
         $user_is_teamSA = in_array($user_type, Qs::getTeamSA());
+        \App\Support\Lists::add('job_titles', $req->job_title);
 
         $staff_id = Qs::uniqueUsername(Qs::getAppCode().'/STAFF/'.date('Y/m', strtotime($req->emp_date)).'/');
         $data['username'] = $uname = $req->username ?: Qs::nameUsername((string) $req->name);
@@ -329,6 +331,7 @@ class UserController extends Controller
         }
 
         $this->user->update($id, $data);   /* UPDATE USER RECORD */
+        \App\Support\Lists::add('job_titles', $req->job_title);
         if ($user_type !== $user->user_type) \DB::table('users')->where('id', $id)->update(['role_id' => null, 'role_from' => null]);   // a new user type leaves any school role
 
         /* UPDATE STAFF RECORD */

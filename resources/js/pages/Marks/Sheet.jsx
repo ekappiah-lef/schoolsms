@@ -180,7 +180,7 @@ function Comments({ ex, canHead, extraFields = {}, assessmentNames = [], choices
             ))}
             {Object.entries(extraFields).map(([k, label]) => (
                 <Field key={k} label={label.charAt(0) + label.slice(1).toLowerCase()}>
-                    <ChoiceInput value={d[k]} maxLength={120} groups={k === 'conduct' ? choices.conduct : []} onChange={(v) => setD((x) => ({ ...x, [k]: v }))} />
+                    <ChoiceInput value={d[k]} maxLength={120} groups={choices?.[k] ?? []} onChange={(v) => setD((x) => ({ ...x, [k]: v }))} />
                 </Field>
             ))}
             <Field label="Teacher’s comment">

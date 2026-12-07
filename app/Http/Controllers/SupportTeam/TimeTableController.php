@@ -226,7 +226,8 @@ class TimeTableController extends Controller
                 return ['id' => $e->id, 'ts_id' => $e->ts_id, 'day' => $e->day, 'exam_date' => $e->exam_date, 'subject_id' => $e->subject_id, 'subject' => optional($e->subject)->name,
                     'urls' => ['update' => route('tt.update', $e->id), 'destroy' => route('tt.delete', $e->id)]];
             })->values(),
-            'subjects' => $this->my_class->getSubject(['my_class_id' => $ttr->my_class_id])->get()->map(function ($x) { return ['id' => $x->id, 'name' => $x->name]; })->values(),
+            'breakNames' => \App\Support\Lists::get('break_names'),
+            'subjects' => $this->my_class->getsubject(['my_class_id' => $ttr->my_class_id])->get()->map(function ($x) { return ['id' => $x->id, 'name' => $x->name]; })->values(),
             'others' => $this->tt->getExistingTS($ttr_id)->map(function ($r) { return ['id' => $r->id, 'name' => $r->name]; })->values(),
             'canDelete' => Qs::userIsSuperAdmin(),
             'editSlot' => $editSlot,
@@ -297,12 +298,13 @@ class TimeTableController extends Controller
     protected static function slotNames($req): array
     {
         $days = self::slotDays($req->input('days'));
+        \App\Support\Lists::add('break_names', $req->label);   // a new name is offered next time
         if (!$days) return [trim((string) $req->label) ?: null, null, null];
         $in = (array) json_decode((string) $req->input('day_names'), true);
         $names = [];
         foreach ($days as $d) {
             $v = mb_substr(trim((string) ($in[$d] ?? '')), 0, 40);
-            if ($v !== '') $names[$d] = $v;
+            if ($v !== '') { $names[$d] = $v; \App\Support\Lists::add('break_names', $v); }
         }
         $label = trim((string) $req->label) ?: (reset($names) ?: null);
 

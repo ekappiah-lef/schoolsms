@@ -23,7 +23,7 @@ class Ui
         'dorms.index', 'dorms.edit', 'exams.index', 'exams.edit', 'grades.index', 'grades.edit', 'exams.show',
         'users.index', 'users.show', 'users.edit', 'attendance.index', 'messages.index', 'settings', 'my_account', 'pins.index', 'pins.create', 'pins.enter', 'students.promotion', 'students.promotion_manage', 'my_children', 'marks.show', 'marks.year_selector', 'marks.tabulation', 'marks.bulk', 'ttr.manage', 'ttr.show', 'ts.edit',
         'finance.config', 'finance.dashboard', 'finance.ledger', 'finance.audit', 'clearenroll.student', 'clearenroll.teacher', 'clearenroll.sync', 'reports.design', 'finance.fee_breakdown', 'finance.sales', 'finance.transactions', 'finance.transactions.edit', 'finance.services',
-        'roles.index',
+        'roles.index', 'lists.index',
     ];
 
     public static function isClassic(): bool

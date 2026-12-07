@@ -53,7 +53,7 @@ class SalesController extends Controller
 
         return Inertia::render('Finance/Sales', [
             'session' => $year,
-            'categories' => InventoryItem::CATEGORIES,
+            'categories' => \App\Support\Lists::get('inventory_categories'),
             'items' => $items->map(function ($i) use ($soldThisYear) {
                 return [
                     'id' => $i->id, 'name' => $i->name, 'category' => $i->category, 'price' => Money::r($i->price),
@@ -216,12 +216,13 @@ class SalesController extends Controller
     {
         $d = $req->validate([
             'name' => 'required|string|max:100',
-            'category' => 'required|in:'.implode(',', InventoryItem::CATEGORIES),
+            'category' => 'required|string|max:60',
             'price' => 'required|'.Money::rule().'|min:0',
             'reorder_level' => 'nullable|integer|min:0',
             'active' => 'nullable|boolean',
         ], [], ['reorder_level' => 'Reorder level']);
         $d['reorder_level'] = (int) ($d['reorder_level'] ?? 0);
+        \App\Support\Lists::add('inventory_categories', $d['category']);
         $d['active'] = $req->boolean('active', true);
 
         return $d;

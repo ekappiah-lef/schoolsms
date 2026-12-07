@@ -125,7 +125,7 @@ class FinanceTransactionController extends Controller
 
     protected function validated(Request $req): array
     {
-        return $req->validate([
+        $d = $req->validate([
             'type' => 'required|in:income,expense',
             'category' => 'required|string|max:60',
             'amount' => 'required|'.Money::rule().'|min:0.01',
@@ -134,6 +134,11 @@ class FinanceTransactionController extends Controller
             'reference' => 'nullable|string|max:100',
             'description' => 'nullable|string|max:255',
         ]);
+        // A new category or method typed here is offered next time (Dropdown lists).
+        \App\Support\Lists::add($d['type'] === 'income' ? 'income_categories' : 'expense_categories', $d['category']);
+        \App\Support\Lists::add('payment_methods', $d['method'] ?? null);
+
+        return $d;
     }
 
     protected static function snapshot(FinanceTransaction $t, array $fields): array
@@ -152,8 +157,8 @@ class FinanceTransactionController extends Controller
 
         return [
             'session' => Qs::getCurrentSession(),
-            'categories' => self::CATEGORIES,
-            'usedCategories' => $rows->groupBy('type')->map(function ($g) { return $g->pluck('category')->unique()->values(); }),
+            'categories' => ['income' => \App\Support\Lists::get('income_categories'), 'expense' => \App\Support\Lists::get('expense_categories')],
+            'methods' => \App\Support\Lists::get('payment_methods'),
             // The chosen terms only, each starting from zero: all money received (fees included), expenses, balance.
             'totals' => ['received' => $cf['income'], 'fees' => $cf['fees'], 'other' => $cf['otherIncome'], 'expenses' => $cf['expenses'], 'balance' => $cf['net']],
             'selection' => $sel->toArray(),

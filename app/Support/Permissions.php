@@ -74,6 +74,7 @@ class Permissions
         'system' => ['System', [
             'settings' => ['Settings', ['settings', 'settings.update']],
             'activity_log' => ['Activity log', ['activity_log']],
+            'lists' => ['Dropdown lists', ['lists.index', 'lists.save', 'lists.design']],
             'roles' => ['Roles and permissions', ['roles.index', 'roles.store', 'roles.update', 'roles.destroy', 'roles.members.add', 'roles.members.remove']],
         ]],
     ];
@@ -103,7 +104,7 @@ class Permissions
     ];
 
     /** Not offered to school-made roles (super admin pages, and managing roles). */
-    const SYSTEM = ['settings', 'activity_log', 'roles'];
+    const SYSTEM = ['settings', 'activity_log', 'roles', 'lists'];
 
     const NAMES = ['super_admin' => 'Super admin', 'admin' => 'Admin', 'academic_admin' => 'Academic admin', 'academic_head' => 'HOD', 'teacher' => 'Teacher',
         'accountant' => 'Accountant', 'librarian' => 'Librarian', 'non_teaching' => 'Non-teaching staff', 'parent' => 'Parent', 'student' => 'Student'];

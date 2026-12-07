@@ -178,6 +178,7 @@ class Navigation
                 Qs::getSetting('has_boarding') ? self::item('Dormitories', 'bed-double', 'dorms.index', ['dorms.index', 'dorms.edit']) : null,
                 Qs::userIsTeamAdmin() ? self::group('System', 'settings', [
                     Qs::userIsSuperAdmin() ? self::item('Settings', null, 'settings') : null,
+                    self::item('Dropdown lists', null, 'lists.index'),
                     self::item('Roles and permissions', null, 'roles.index'),
                     Qs::userIsSuperAdmin() ? self::item('Activity log', null, 'activity_log') : null,
                 ]) : null,

@@ -5,6 +5,7 @@ import { Eye, KeyRound, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, InfoCallout, ModuleHeader, ModuleTabs, NativeSelect, RegistryCard, RowIconButton, SetupCard, fieldInput, useModuleTab } from '@/components/app/module';
 import { useConfirmAction } from '@/components/app/confirm-action';
+import { ComboInput } from '@/components/app/combo-input';
 import { useResetPassword } from '@/components/app/reset-password';
 import { PhotoUploader } from '@/components/app/file-uploader';
 import { Avatar } from '@/components/ui/avatar';
@@ -26,7 +27,7 @@ const EDIT_BLANK = { name: '', address: '', email: '', phone: '', phone2: '', em
 const EMPLOYMENT = { full_time: 'Full time', part_time: 'Part time' };
 
 /** Users — Create user / Show users (UserController; JSON store & update). Students are managed under Students. */
-export default function UsersIndex({ userTypes, users, options, sections = [], editing, staffView, urls }) {
+export default function UsersIndex({ userTypes, users, jobTitles = [], options, sections = [], editing, staffView, urls }) {
     const [tab, setTab] = useModuleTab(editing ? 'create' : 'list');
     const [type, setType] = useState(() => (staffView && ['teaching', 'non_teaching'].includes(new URLSearchParams(window.location.search).get('tab')) ? new URLSearchParams(window.location.search).get('tab') : 'all'));
     const [confirm, confirmDialog] = useConfirmAction();
@@ -119,7 +120,7 @@ export default function UsersIndex({ userTypes, users, options, sections = [], e
                             </Field>
                             {typeTitle === 'non_teaching' && (
                                 <Field label="Job title" error={form.errors.job_title}>
-                                    <input className={fieldInput} value={form.data.job_title} onChange={(e) => form.set('job_title', e.target.value)} placeholder="e.g., Driver, Cook, Security" maxLength={60} />
+                                    <ComboInput options={jobTitles} value={form.data.job_title} onChange={(v) => form.set('job_title', v)} placeholder="e.g., Driver, Cook, Security" maxLength={60} />
                                 </Field>
                             )}
                             {['teacher', 'academic_head'].includes(typeTitle) && sections.length > 0 && (

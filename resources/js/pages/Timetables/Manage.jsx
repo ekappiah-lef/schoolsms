@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { ComboInput } from '@/components/app/combo-input';
 import { toast } from 'sonner';
 import { Copy, Eye, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
@@ -16,7 +17,6 @@ const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const blankSlot = { hour_from: '', min_from: '', meridian_from: 'AM', hour_to: '', min_to: '', meridian_to: 'AM', label: '' };
-const BREAK_NAMES = ['Break', 'First break', 'Second break', 'Lunch', 'Registration', 'Assembly', 'Worship', 'Sports', 'Club activities'];
 
 /**
  * Timetable builder: set the time slots, then click a cell of the grid to put a
@@ -261,6 +261,7 @@ function DayBuilder({ columns, slots, isExam, at, onPick }) {
 }
 
 function SlotDialog({ slot, ttrId, url, onClose, onSaved }) {
+    const breakNames = usePage().props.breakNames ?? [];
     const editing = !!slot.id;
     const [d, setD] = useState(() =>
         editing
@@ -342,14 +343,9 @@ function SlotDialog({ slot, ttrId, url, onClose, onSaved }) {
                         <option value="some">Days only</option>
                     </NativeSelect>
                 </Field>
-                <datalist id="break-names">
-                    {BREAK_NAMES.map((b) => (
-                        <option key={b} value={b} />
-                    ))}
-                </datalist>
                 {isBreak && (
                     <Field label="Name" required>
-                        <input list="break-names" className={fieldInput} value={d.label} onChange={(e) => setD({ ...d, label: e.target.value })} maxLength={40} />
+                        <ComboInput options={breakNames} value={d.label} onChange={(v) => setD({ ...d, label: v })} maxLength={40} />
                     </Field>
                 )}
                 {some && (
@@ -364,14 +360,9 @@ function SlotDialog({ slot, ttrId, url, onClose, onSaved }) {
                                             {w}
                                         </label>
                                         {on && (
-                                            <input
-                                                list="break-names"
-                                                className={fieldInput}
-                                                value={names[w] ?? ''}
-                                                onChange={(e) => setNames({ ...names, [w]: e.target.value })}
-                                                maxLength={40}
-                                                aria-label={`${w} activity`}
-                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <ComboInput options={breakNames} value={names[w] ?? ''} onChange={(v) => setNames({ ...names, [w]: v })} maxLength={40} />
+                                            </div>
                                         )}
                                     </div>
                                 );

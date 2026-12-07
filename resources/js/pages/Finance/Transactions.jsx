@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Landmark, Pencil, Printer, Trash2, Wallet 
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, InfoCallout, ModuleHeader, ModuleTabs, NativeSelect, RegistryCard, RowIconButton, SetupCard, SummaryTile, fieldInput, useModuleTab } from '@/components/app/module';
 import { useConfirmAction } from '@/components/app/confirm-action';
+import { ComboInput } from '@/components/app/combo-input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Segmented } from '@/components/ui/tabs';
 import { Select } from '@/components/ui/select';
@@ -11,10 +12,9 @@ import { useModuleForm } from '@/lib/use-module-form';
 import { PeriodFilter } from '@/components/fees/period-picker';
 import { cn, formatDate, formatMoney } from '@/lib/utils';
 
-const METHODS = ['Cash', 'Mobile payment', 'Bank transfer', 'Cheque', 'Other'];
 
 /** Income & expenses outside student fees — Record / Show pattern (FinanceTransactionController, JSON store & update). */
-export default function FinanceTransactions({ session, categories, usedCategories, totals, selection, transactions, editing, urls }) {
+export default function FinanceTransactions({ session, categories, methods = [], totals, selection, transactions, editing, urls }) {
     const [tab, setTab] = useModuleTab(editing ? 'create' : 'list');
     const [confirm, confirmDialog] = useConfirmAction();
     const [typeFilter, setTypeFilter] = useState('all');
@@ -25,7 +25,7 @@ export default function FinanceTransactions({ session, categories, usedCategorie
         editing,
         storeUrl: urls.store,
         indexUrl: urls.index,
-        only: ['transactions', 'totals', 'usedCategories'],
+        only: ['transactions', 'totals', 'categories', 'methods'],
         onCreated: () => setTab('list'),
         validate: (d) => ({
             ...(!d.category.trim() ? { category: 'Choose or type a category.' } : {}),
@@ -34,7 +34,7 @@ export default function FinanceTransactions({ session, categories, usedCategorie
         }),
     });
 
-    const suggestions = [...new Set([...(categories[form.data.type] ?? []), ...(usedCategories?.[form.data.type] ?? [])])];
+    const suggestions = categories[form.data.type] ?? [];
     const rows = transactions.filter((t) => typeFilter === 'all' || t.type === typeFilter);
     const income = transactions.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
     const expenses = transactions.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
@@ -83,19 +83,14 @@ export default function FinanceTransactions({ session, categories, usedCategorie
                                 />
                             </Field>
                             <Field label="Category" required error={form.errors.category} aside="Choose or type your own">
-                                <input
-                                    className={fieldInput}
-                                    list="tx-categories"
+                                <ComboInput
+                                    options={suggestions}
                                     value={form.data.category}
-                                    onChange={(e) => form.set('category', e.target.value)}
+                                    onChange={(v) => form.set('category', v)}
+                                    maxLength={60}
                                     placeholder={form.data.type === 'income' ? 'e.g. Capital injection' : 'e.g. Salaries'}
-                                    aria-invalid={!!form.errors.category || undefined}
+                                    invalid={!!form.errors.category}
                                 />
-                                <datalist id="tx-categories">
-                                    {suggestions.map((c) => (
-                                        <option key={c} value={c} />
-                                    ))}
-                                </datalist>
                             </Field>
                             <Field label="Amount" required error={form.errors.amount}>
                                 <input
@@ -114,7 +109,7 @@ export default function FinanceTransactions({ session, categories, usedCategorie
                             </Field>
                             <Field label="Payment method">
                                 <NativeSelect value={form.data.method} onChange={(v) => form.set('method', v)}>
-                                    {METHODS.map((m) => (
+                                    {[...new Set([...methods, form.data.method].filter(Boolean))].map((m) => (
                                         <option key={m} value={m}>
                                             {m}
                                         </option>

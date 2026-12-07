@@ -157,6 +157,7 @@ class ReportDesignController extends Controller
                 ->map(function ($v) { return mb_substr((string) $v, 0, 8000); })->all(),
             'benchmark_options' => $lines($t['benchmark_options'] ?? [], 30),
             'conduct_options' => array_values(array_slice(array_filter(array_map(function ($x) { return mb_substr(trim((string) $x), 0, 120); }, (array) ($t['conduct_options'] ?? [])), 'strlen'), 0, 40)),
+            'interest_options' => array_values(array_slice(array_filter(array_map(function ($x) { return mb_substr(trim((string) $x), 0, 120); }, (array) ($t['interest_options'] ?? [])), 'strlen'), 0, 40)),
             'remark_options' => mb_substr((string) ($t['remark_options'] ?? ''), 0, 8000),
             'head_id' => !empty($t['head_id']) && DB::table('users')->where('id', (int) $t['head_id'])->whereIn('user_type', ReportTemplate::headChoices())->exists() ? (int) $t['head_id'] : null,
             'columns' => collect($t['columns'] ?? [])->filter(function ($c) { return isset(ReportTemplate::COLUMNS[$c['key'] ?? '']); })
