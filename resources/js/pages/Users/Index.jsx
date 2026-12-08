@@ -13,7 +13,8 @@ import { Combobox } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Segmented } from '@/components/ui/tabs';
 import { useModuleForm } from '@/lib/use-module-form';
-import http from '@/lib/http';
+import http, { submitForm } from '@/lib/http';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 // LGA is hidden and optional for now; set to true to bring it back on the staff and parent form.
@@ -197,6 +198,7 @@ export default function UsersIndex({ userTypes, users, jobTitles = [], options, 
                             <Field label="Passport photo" error={photoError || form.errors.photo} span={2}>
                                 <PhotoUploader value={form.data.photo} onChange={(f) => form.set('photo', f)} currentUrl={editing?.photo} name={form.data.name} onError={setPhotoError} />
                             </Field>
+                            {editing?.is_staff && <SignatureField url={editing.signature_url} initial={editing.signature} />}
                         </SetupCard>
                     </div>
                 ) : (
@@ -353,4 +355,47 @@ function useLgas(url, stateId, initial) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [stateId]);
     return { list, loading };
+}
+
+/** A staff member's signature for report cards, saved as soon as it is chosen. */
+function SignatureField({ url, initial }) {
+    const [sig, setSig] = useState(initial);
+    const [busy, setBusy] = useState(false);
+    const input = useRef(null);
+
+    const upload = async (file) => {
+        if (!file) return;
+        setBusy(true);
+        const r = await submitForm(url, { signature: file });
+        setBusy(false);
+        if (input.current) input.current.value = '';
+        if (!r.ok) return toast.error(r.errors?.signature ?? r.message);
+        setSig(r.data.signature);
+        toast.success(r.message);
+    };
+    const remove = async () => {
+        setBusy(true);
+        const r = await submitForm(url, {}, { method: 'delete' });
+        setBusy(false);
+        r.ok ? (setSig(null), toast.success(r.message)) : toast.error(r.message);
+    };
+
+    return (
+        <Field label="Signature" span={2}>
+            <div className="flex flex-wrap items-center gap-3">
+                <div className="flex h-20 w-64 items-center justify-center rounded-lg border border-border bg-white px-3">
+                    {sig ? <img src={sig} alt="Signature" className="max-h-16 max-w-full object-contain" /> : <span className="text-sm text-fg-subtle">None</span>}
+                </div>
+                <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+                <Button type="button" variant="secondary" loading={busy} onClick={() => input.current?.click()}>
+                    {sig ? 'Change' : 'Upload'}
+                </Button>
+                {sig && (
+                    <Button type="button" variant="ghost" disabled={busy} onClick={remove}>
+                        Remove
+                    </Button>
+                )}
+            </div>
+        </Field>
+    );
 }

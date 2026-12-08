@@ -173,7 +173,8 @@
             <tr>
                 @foreach($tpl['signatures'] as $sig)
                     <td style="vertical-align: bottom; padding-right: 10px;">{{ strtoupper($sig) }}</td>
-                    <td style="width: 160px; height: 50px; vertical-align: bottom; padding-right: 30px;"><div style="border-bottom: 1px solid #000; height: 40px;"></div></td>
+                    @php $sigImg = \App\Support\Signature::forLine($sig, $tpl, $exr ?? null); @endphp
+                    <td style="width: 180px; height: 56px; vertical-align: bottom; padding-right: 30px;"><div style="border-bottom: 1px solid #000; height: 48px; text-align: center;">@if($sigImg)<img src="{{ $sigImg }}" alt="" style="height: 46px; max-width: 180px;">@endif</div></td>
                 @endforeach
             </tr>
         </table>

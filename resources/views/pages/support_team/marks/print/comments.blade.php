@@ -66,7 +66,9 @@
         <table style="width:100%; margin-top: 40px; border-collapse:collapse;">
             <tr>
                 @foreach($tpl['signatures'] as $sig)
-                    <td style="text-align:center; padding: 0 12px;">
+                    <td style="text-align:center; padding: 0 12px; vertical-align: bottom;">
+                        @php $sigImg = \App\Support\Signature::forLine($sig, $tpl, $exr ?? null); @endphp
+                        @if($sigImg)<img src="{{ $sigImg }}" alt="" style="height: 40px; max-width: 170px; display: block; margin: 0 auto 2px;">@endif
                         <div style="border-top: 1px solid #000; padding-top: 4px; font-weight: bold;">{{ strtoupper($sig) }}</div>
                     </td>
                 @endforeach

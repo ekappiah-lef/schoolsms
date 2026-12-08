@@ -65,7 +65,7 @@ class Permissions
         'staff' => ['Staff and users', [
             'staff.list' => ['Staff', ['staff.index']],
             'staff.attendance' => ['Staff attendance', ['staff.attendance', 'staff.attendance.save']],
-            'users' => ['Users and passwords', ['users.index', 'users.create', 'users.store', 'users.show', 'users.edit', 'users.update', 'users.destroy', 'users.reset_pass']],
+            'users' => ['Users and passwords', ['users.index', 'users.create', 'users.store', 'users.show', 'users.edit', 'users.update', 'users.destroy', 'users.reset_pass', 'users.signature', 'users.signature.remove']],
         ]],
         'classes' => ['Classes and subjects', [
             'classes' => ['Classes, sections and subjects', ['classes.index', 'classes.create', 'classes.store', 'classes.show', 'classes.edit', 'classes.update', 'classes.destroy', 'sections.index', 'sections.create', 'sections.store', 'sections.show', 'sections.edit', 'sections.update', 'sections.destroy', 'subjects.index', 'subjects.create', 'subjects.store', 'subjects.show', 'subjects.edit', 'subjects.update', 'subjects.destroy']],

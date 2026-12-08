@@ -125,6 +125,8 @@ Route::group(['middleware' => 'auth'], function () {
         /*************** Users *****************/
         Route::group(['prefix' => 'users'], function(){
             Route::put('reset_pass/{id}', 'UserController@reset_pass')->name('users.reset_pass');
+            Route::post('{user}/signature', 'UserController@signature')->name('users.signature');
+            Route::delete('{user}/signature', 'UserController@removeSignature')->name('users.signature.remove');
         });
         Route::get('staff', 'UserController@staff')->name('staff.index');
         Route::get('staff/attendance', 'StaffAttendanceController@index')->name('staff.attendance');

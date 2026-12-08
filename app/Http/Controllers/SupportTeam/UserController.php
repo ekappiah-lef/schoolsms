@@ -12,6 +12,7 @@ use App\Repositories\LocationRepo;
 use App\Repositories\MyClassRepo;
 use App\Repositories\UserRepo;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -25,7 +26,7 @@ class UserController extends Controller
     public function __construct(UserRepo $user, LocationRepo $loc, MyClassRepo $my_class)
     {
         // Admins manage every user; the academic admin manages teachers only (checked in each action).
-        $this->middleware('teamSA', ['only' => ['index', 'staff', 'store', 'edit', 'update', 'reset_pass'] ]);
+        $this->middleware('teamSA', ['only' => ['index', 'staff', 'store', 'edit', 'update', 'reset_pass', 'signature', 'removeSignature'] ]);
         $this->middleware('super_admin', ['only' => ['destroy'] ]);
 
         $this->user = $user;
@@ -49,6 +50,38 @@ class UserController extends Controller
     }
 
     /** User types offered when adding a user. */
+    /** A staff member's signature for report cards: a photo or scan of it on paper. */
+    public function signature(Request $req, $user)
+    {
+        $u = $this->signatureUser($user);
+        if (is_string($u)) return Qs::json($u, false);
+        $req->validate(['signature' => 'required|file|image|max:10240']);
+        $png = \App\Support\Signature::fromUpload($req->file('signature'));
+        if (!$png) return Qs::json('No signature was found in that picture. Use a clear photo of the signature on plain paper.', false);
+        \DB::table('users')->where('id', $u->id)->update(['signature' => $png]);
+
+        return response()->json(['ok' => true, 'msg' => 'Signature saved.', 'signature' => $png]);
+    }
+
+    public function removeSignature($user)
+    {
+        $u = $this->signatureUser($user);
+        if (is_string($u)) return Qs::json($u, false);
+        \DB::table('users')->where('id', $u->id)->update(['signature' => null]);
+
+        return Qs::json('Signature removed.', true);
+    }
+
+    /** The staff member whose signature is being changed, or why it cannot be. */
+    protected function signatureUser($id)
+    {
+        $u = \App\User::find((int) $id);
+        if (!$u || !in_array($u->user_type, Qs::getStaff(), true)) return 'Signatures are for staff only.';
+        if (($allowed = self::limitedTo()) && !in_array($u->user_type, $allowed, true)) return 'You can only change signatures of teachers, HODs and non-teaching staff.';
+
+        return $u;
+    }
+
     protected function typesFor($ut)
     {
         if ($allowed = self::limitedTo()) {
@@ -192,6 +225,8 @@ class UserController extends Controller
                 'dob' => $u->dob ? date('Y-m-d', strtotime($u->dob)) : '',
                 'clock_id' => optional($u->staff->first())->clock_id ?: '',
                 'photo' => $u->photo, 'username' => $u->username,
+                'signature' => in_array($u->user_type, Qs::getStaff()) ? ($u->signature ?: null) : null,
+                'signature_url' => route('users.signature', $u->id),
                 'is_staff' => in_array($u->user_type, Qs::getStaff()),
                 'class_sections' => implode(',', \App\Support\ClassTeachers::sectionIdsOf((int) $u->id)),
                 'lgas' => $u->state_id ? $this->loc->getLGAs($u->state_id)->map->only(['id', 'name'])->values() : [],
