@@ -32,10 +32,10 @@ class ServiceRosterController extends Controller
         return ['current' => $year.':'.$term, 'next' => $nYear.':'.$nTerm];
     }
 
-    /** Admins: give a service to the chosen students for the term chosen on the page: this term (billed now) or next term (billed when it starts). */
+    /** Users with full access to Services (Roles and permissions): give a service to the chosen students for the term chosen on the page: this term (billed now) or next term (billed when it starts). */
     public function add(Request $req, $group)
     {
-        if (!Qs::userIsTeamAdmin() || $group === 'sales') abort(403);
+        if (!\App\Support\Permissions::allows('finance.services.add', 'POST') || $group === 'sales') abort(403);
         $year = Qs::getCurrentSession();
         $ids = collect(explode(',', (string) $req->input('students')))->map(function ($h) { return (int) Qs::decodeHash(trim($h)); })->filter()->unique();
         if ($ids->isEmpty()) return Qs::json('Choose at least one student.', false);
@@ -150,7 +150,7 @@ class ServiceRosterController extends Controller
 
         // Students can be added when one term is chosen: this term or next term.
         $addable = self::addableTerms();
-        $addTerm = $group !== 'sales' && Qs::userIsTeamAdmin() && count($sel->keys) === 1 && in_array($sel->keys[0], $addable, true)
+        $addTerm = $group !== 'sales' && \App\Support\Permissions::allows('finance.services.add', 'POST') && count($sel->keys) === 1 && in_array($sel->keys[0], $addable, true)
             ? ['key' => $sel->keys[0], 'label' => $sel->label(), 'next' => $sel->keys[0] === $addable['next']] : null;
 
         return Inertia::render('Finance/Services', [

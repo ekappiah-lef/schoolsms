@@ -137,4 +137,18 @@ class FeeSetupChangesTest extends TestCase
         [$items] = FinanceSummary::billItems(\App\Models\PaymentRecord::find($id));
         $this->assertSame(['Tuition', 'Admission Form', 'ID Card'], array_column($items, 0));
     }
+
+    /** Add students follows Roles and permissions: an accountant with Services can add, a teacher cannot. */
+    public function testAccountantCanAddStudentsToAService()
+    {
+        $option = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Lunch', 'amount' => 50, 'active' => true]);
+        $sid = Qs::hash(StudentRecord::where('grad', 0)->value('user_id'));
+        $year = Qs::getCurrentSession();
+        $period = $year.':'.Fees::termNow($year);
+        $acc = User::factory()->create(['user_type' => 'accountant']);
+        $this->actingAs($acc)->postJson(route('finance.services.add', 'feeding'), ['students' => $sid, 'option' => $option->id, 'period' => $period])->assertJson(['ok' => true]);
+        $teacher = User::factory()->create(['user_type' => 'teacher']);
+        $this->actingAs($teacher)->postJson(route('finance.services.add', 'feeding'), ['students' => $sid, 'option' => $option->id, 'period' => $period]);
+        $this->assertSame(0, DB::table('optional_fee_charges')->where('fee_option_id', $option->id)->count() - 1);
+    }
 }
