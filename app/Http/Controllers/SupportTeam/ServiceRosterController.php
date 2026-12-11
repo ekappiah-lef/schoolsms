@@ -32,7 +32,7 @@ class ServiceRosterController extends Controller
             ->where(function ($q) { $q->whereNull('sr.status')->orWhere('sr.status', '!=', 'away'); })
             ->get(['sr.id', 'sr.user_id', 'sr.adm_no', 'sr.my_class_id', 'u.name', 'u.photo', 'mc.name as class_name', 's.name as section_name']);
         // On the bus this term with no route (brought over without one): nothing to carry into next term.
-        $noRoute = $group === 'bus' ? OptionalFeeCharge::where(['group' => 'bus', 'year' => $year, 'term' => $term])
+        $noRoute = $group === 'bus' && !\App\Support\School::has('services_no_carry_over') ? OptionalFeeCharge::where(['group' => 'bus', 'year' => $year, 'term' => $term])
             ->where(function ($q) { $q->whereNull('bus_route_id')->orWhere('bus_route_id', 0); })->get()->keyBy('student_id') : collect();
         $routes = BusRoute::pluck('name', 'id');
 

@@ -172,7 +172,7 @@ class Fees
                     self::syncOptional($sr->user_id, $year, $plan);
                     continue;
                 }
-                if (!$done) continue;
+                if (!$done || School::has('services_no_carry_over')) continue;
                 $last = OptionalFeeCharge::where(['student_id' => $sr->user_id, 'year' => $py, 'term' => $pt])->whereNotIn('group', ['sales', 'direct'])->get();
                 if ($last->isNotEmpty()) self::syncOptional($sr->user_id, $year, self::selectionOf($last));
             }
@@ -463,7 +463,15 @@ class Fees
     {
         [$nYear, $nTerm] = self::nextTerm($year, self::termNow($year));
 
-        return self::plannedServices($sr, $nYear.':'.$nTerm) ?? self::selectionFor($sr->user_id, $year);
+        return self::plannedServices($sr, $nYear.':'.$nTerm) ?? self::carriedServices($sr->user_id, $year);
+    }
+
+    /** This term's services, carried into next term; none when the school bills next term only for what staff add. */
+    public static function carriedServices(int $studentId, string $year): array
+    {
+        return School::has('services_no_carry_over')
+            ? ['feeding' => [], 'extracurricular' => [], 'sales' => [], 'bus_route_id' => '', 'bus_direction' => '']
+            : self::selectionFor($studentId, $year);
     }
 
     /** Set the student's services from next term. This term's services and bills do not change. */
@@ -862,7 +870,7 @@ class Fees
             }
         }
         if (!$billedNextServices) {
-            $rows = self::chargesFromSelection(self::plannedServices($sr, $nKey) ?? self::selectionFor($sr->user_id, $year), $sr->user_id);
+            $rows = self::chargesFromSelection(self::plannedServices($sr, $nKey) ?? self::carriedServices($sr->user_id, $year), $sr->user_id);
             $services = Money::r(collect($rows)->sum('amount'));
             $serviceLines = array_map(function ($r) { return [$r['label'], Money::r($r['amount'])]; }, $rows);
         }

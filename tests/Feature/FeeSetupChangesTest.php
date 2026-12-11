@@ -190,4 +190,33 @@ class FeeSetupChangesTest extends TestCase
         $this->actingAs($admin)->get(route('payments.invoice', Qs::hash($a->user_id)))->assertOk()
             ->assertInertia(function ($p) { $p->has('nextInvoice.table'); });
     }
+
+    /** services_no_carry_over: next term is billed only for the services staff add for it. */
+    public function testNoCarryOverBillsOnlyWhatStaffAdd()
+    {
+        $admin = User::where('user_type', 'super_admin')->first();
+        [$y] = \App\Support\FinancePeriod::termOf(now());
+        DB::table('settings')->where('type', 'current_session')->update(['description' => $y.'-'.($y + 1)]);
+        $year = Qs::getCurrentSession();
+        $term = Fees::termNow($year);
+        $next = implode(':', Fees::nextTerm($year, $term));
+        if (!in_array($next, \App\Support\TermSelection::allKeys(), true)) $this->markTestSkipped('Next term is in next school year.');
+        [$a, $b] = StudentRecord::where('grad', 0)->limit(2)->get()->all();
+        DB::table('optional_fee_charges')->whereIn('student_id', [$a->user_id, $b->user_id])->delete();
+        $a->update(['next_services' => null, 'status' => 'active']); $b->update(['next_services' => null, 'status' => 'active']);
+        $option = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Lunch', 'amount' => 50, 'active' => true]);
+        // Both on Lunch this term.
+        $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), ['students' => Qs::hash($a->user_id).','.Qs::hash($b->user_id), 'option' => $option->id, 'period' => $year.':'.$term])->assertJson(['ok' => true]);
+
+        \App\Support\SchoolConfig::set('features', ['services_no_carry_over']);
+        $this->assertSame([], Fees::nextServices($a->fresh(), $year)['feeding']);
+        // Staff add only $a for next term.
+        $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), ['students' => Qs::hash($a->user_id), 'option' => $option->id, 'period' => $next])->assertJson(['ok' => true]);
+        $p = null;
+        $this->actingAs($admin)->get(route('finance.services', 'feeding').'?periods='.$next)->assertOk()
+            ->assertInertia(function ($page) use (&$p) { $p = $page->toArray()['props']['rows']; });
+        $ids = collect($p)->pluck('id')->all();
+        $this->assertContains(Qs::hash($a->user_id), $ids);
+        $this->assertNotContains(Qs::hash($b->user_id), $ids);
+    }
 }
