@@ -75,19 +75,32 @@ class MarkApprovals
         return self::on() && count(self::headedDepartmentIds($userId)) > 0;
     }
 
-    /** May the signed-in user approve or return this subject's marks? HOD of its department, the academic admin or an admin. */
-    public static function canReview($subjectId): bool
+    /**
+     * May the signed-in user approve or return this subject's marks (of one class section)? HOD of its department,
+     * the academic admin or an admin. Nobody approves marks they entered as the teacher of that section.
+     */
+    public static function canReview($subjectId, $sectionId = null): bool
     {
         if (!self::on()) return false;
         $subject = Subject::find($subjectId, ['id', 'department_id', 'teacher_id', 'my_class_id']);
-        $teachesIt = $subject && ((int) $subject->teacher_id === (int) Auth::id() || in_array((int) $subjectId, SubjectTeachers::subjectIdsOf((int) Auth::id()), true));
+        $teachesIt = $subject && self::teaches($subject, $sectionId);
         if (Qs::userIsTeamSA()) return true;
-        if (Qs::userIsAcademicLead()) return !$teachesIt;   // an HOD's own subject goes to the academic admin
+        if (Qs::userIsAcademicLead()) return !$teachesIt;   // an HOD's own marks go to the academic admin
         $dept = self::departmentFor($subject);
 
         // An HOD does not approve their own marks: those go to the academic admin.
-        return $subject && $dept && (int) $dept->hod_id === (int) Auth::id() && (int) $subject->teacher_id !== (int) Auth::id()
-            && !in_array((int) $subjectId, SubjectTeachers::subjectIdsOf((int) Auth::id()), true);
+        return $subject && $dept && (int) $dept->hod_id === (int) Auth::id() && !$teachesIt;
+    }
+
+    /** Does the signed-in user teach this subject: in that section when it has teachers per section, otherwise at all? */
+    protected static function teaches($subject, $sectionId): bool
+    {
+        $me = (int) Auth::id();
+        $bySection = SubjectTeachers::bySection((int) $subject->id);
+        if ($sectionId !== null && $bySection) {
+            return in_array($me, $bySection[(int) $sectionId] ?? [], true);
+        }
+        return (int) $subject->teacher_id === $me || in_array((int) $subject->id, SubjectTeachers::subjectIdsOf($me), true);
     }
 
     /** Submitted or approved sheets cannot be changed. */
@@ -112,8 +125,8 @@ class MarkApprovals
             'history' => array_reverse((array) ($s->history ?? [])),
             'canSubmit' => $canMark && in_array($status, ['draft', self::RETURNED], true),
             'canWithdraw' => $canMark && $status === self::SUBMITTED,
-            'canApprove' => self::canReview($subjectId) && $status === self::SUBMITTED,
-            'canReturn' => self::canReview($subjectId) && in_array($status, [self::SUBMITTED, self::APPROVED], true),
+            'canApprove' => self::canReview($subjectId, $sectionId) && $status === self::SUBMITTED,
+            'canReturn' => self::canReview($subjectId, $sectionId) && in_array($status, [self::SUBMITTED, self::APPROVED], true),
         ];
     }
 

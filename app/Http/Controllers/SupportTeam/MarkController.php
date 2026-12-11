@@ -395,7 +395,7 @@ class MarkController extends Controller
         }
         // HODs may open the marks of their department's subjects (to check them; they do not edit).
         $canMark = TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id);
-        if (!$canMark && !\App\Support\MarkApprovals::canReview($subject_id)) {
+        if (!$canMark && !\App\Support\MarkApprovals::canReview($subject_id, $section_id)) {
             return redirect()->route('marks.index')->with('flash_danger', 'You can only enter marks for your own class, or for the subjects you teach.');
         }
         $d = ['exam_id' => $exam_id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'subject_id' => $subject_id, 'year' => $this->year];
@@ -469,7 +469,7 @@ class MarkController extends Controller
     /** The subject's assessment register (the school's own layout), filled with the scores entered so far. */
     public function register($exam_id, $class_id, $section_id, $subject_id)
     {
-        if (!TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id) && !\App\Support\MarkApprovals::canReview($subject_id)) {
+        if (!TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id) && !\App\Support\MarkApprovals::canReview($subject_id, $section_id)) {
             abort(403);
         }
         $p = ['exam_id' => $exam_id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'subject_id' => $subject_id, 'year' => $this->year];
@@ -586,7 +586,7 @@ class MarkController extends Controller
     /** Every change to this mark sheet, newest first (HODs, the academic admin, admins, and whoever enters these marks). */
     public function history($exam_id, $class_id, $section_id, $subject_id)
     {
-        if (!Qs::userIsAcademicLead() && !TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id) && !\App\Support\MarkApprovals::canReview($subject_id)) {
+        if (!Qs::userIsAcademicLead() && !TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id) && !\App\Support\MarkApprovals::canReview($subject_id, $section_id)) {
             return Qs::json(__('msg.denied'), false);
         }
         $rows = DB::table('mark_changes as h')->leftJoin('users as s', 's.id', '=', 'h.student_id')->leftJoin('users as u', 'u.id', '=', 'h.user_id')
