@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Modal } from "@/components/ui/dialog";
-import { Segmented } from "@/components/ui/tabs";
+import { PeriodFilter } from "@/components/fees/period-picker";
 import { submitForm } from "@/lib/http";
 import { toast } from "sonner";
 import { MultiSelect, Select } from "@/components/ui/select";
@@ -49,9 +49,8 @@ const STATUSES = [
 export default function ServiceRoster({
     group,
     label,
-    year,
-    term,
-    years,
+    selection,
+    addTerm,
     rows,
     options,
     routes,
@@ -127,7 +126,7 @@ export default function ServiceRoster({
 
     const exportCsv = () =>
         downloadCsv(
-            `${group}-${year}.csv`,
+            `${group}-${selection.label}.csv`,
             [
                 { label: "Student", value: (r) => r.name },
                 { label: "Admission no.", value: (r) => r.adm_no },
@@ -150,38 +149,11 @@ export default function ServiceRoster({
                 <ModuleHeader
                     crumbs={["Finance", "Services", label]}
                     title={label}
-                    session={term ? `Term ${term} · ${year}` : year}
+                    session={selection.label}
                     aside={
                         <div className="flex gap-2">
-                            {term && (
-                                <Select
-                                    size="sm"
-                                    className="w-28"
-                                    value={String(term)}
-                                    onChange={(v) =>
-                                        router.get(urls.self, { year, term: v })
-                                    }
-                                    options={[1, 2, 3].map((t) => ({
-                                        value: String(t),
-                                        label: `Term ${t}`,
-                                    }))}
-                                />
-                            )}
-                            {years.length > 1 && (
-                                <Select
-                                    size="sm"
-                                    className="w-36"
-                                    value={year}
-                                    onChange={(v) =>
-                                        router.get(urls.self, { year: v })
-                                    }
-                                    options={years.map((y) => ({
-                                        value: y,
-                                        label: y,
-                                    }))}
-                                />
-                            )}
-                            {urls.add && <AddToService url={urls.add} group={group} label={label} options={options} routes={routes} directions={directions} classes={classes} pupils={pupils} />}
+                            <PeriodFilter selection={selection} url={urls.self} />
+                            {urls.add && <AddToService url={urls.add} period={addTerm} group={group} label={label} options={options} routes={routes} directions={directions} classes={classes} pupils={pupils} />}
                         </div>
                     }
                 />
@@ -202,7 +174,7 @@ export default function ServiceRoster({
                         label="Total billed"
                         value={formatMoney(totals.amount)}
                         note={
-                            active ? "For the filtered students" : term ? `Term ${term}` : "This year"
+                            active ? "For the filtered students" : selection.label
                         }
                     />
                     <Card
@@ -510,14 +482,13 @@ function Card({ label, value, tone }) {
 }
 
 /** Admins: give this service to chosen students (pick a class, tick the students). */
-function AddToService({ url, group, label, options, routes, directions, classes, pupils }) {
+function AddToService({ url, period, group, label, options, routes, directions, classes, pupils }) {
     const [open, setOpen] = useState(false);
     const [cls, setCls] = useState("");
     const [picked, setPicked] = useState([]);
     const [option, setOption] = useState("");
     const [route, setRoute] = useState("");
     const [direction, setDirection] = useState("both");
-    const [term, setTerm] = useState("next");
     const [busy, setBusy] = useState(false);
     const isBus = group === "bus";
     const list = pupils.filter((p) => String(p.class) === String(cls));
@@ -525,7 +496,7 @@ function AddToService({ url, group, label, options, routes, directions, classes,
     const toggle = (id) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
     const save = async () => {
         setBusy(true);
-        const r = await submitForm(url, { students: picked.join(","), option, route, direction, term });
+        const r = await submitForm(url, { students: picked.join(","), option, route, direction, period: period.key });
         setBusy(false);
         if (!r.ok) return toast.error(r.message);
         toast.success(r.message);
@@ -542,7 +513,7 @@ function AddToService({ url, group, label, options, routes, directions, classes,
             <Modal
                 open={open}
                 onOpenChange={(o) => !busy && setOpen(o)}
-                title={`Add to ${label}`}
+                title={`Add to ${label} · ${period.label}`}
                 className="max-w-xl"
                 footer={
                     <>
@@ -564,14 +535,6 @@ function AddToService({ url, group, label, options, routes, directions, classes,
                     ) : (
                         <Select value={option} onChange={setOption} options={options.map((o) => ({ value: String(o.value), label: o.label }))} placeholder="Service" />
                     )}
-                    <Segmented
-                        value={term}
-                        onChange={setTerm}
-                        options={[
-                            { value: "next", label: "From next term" },
-                            { value: "current", label: "This term" },
-                        ]}
-                    />
                     <Select value={cls} onChange={setCls} options={classes.map((c) => ({ value: String(c.value), label: c.label }))} placeholder="Class" />
                     {cls && (
                         <div className="max-h-72 overflow-y-auto rounded-lg border border-border p-2">

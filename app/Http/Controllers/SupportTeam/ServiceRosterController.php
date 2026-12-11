@@ -22,7 +22,17 @@ class ServiceRosterController extends Controller
         $this->middleware('teamAccount');
     }
 
-    /** Admins: give a service to the chosen students: billed now for the whole of this term, or from next term. */
+    /** "year:term" of this term and of next term: the terms students can be added to. */
+    protected static function addableTerms(): array
+    {
+        $year = Qs::getCurrentSession();
+        $term = \App\Support\Fees::termNow($year);
+        [$nYear, $nTerm] = \App\Support\Fees::nextTerm($year, $term);
+
+        return ['current' => $year.':'.$term, 'next' => $nYear.':'.$nTerm];
+    }
+
+    /** Admins: give a service to the chosen students for the term chosen on the page: this term (billed now) or next term (billed when it starts). */
     public function add(Request $req, $group)
     {
         if (!Qs::userIsTeamAdmin() || $group === 'sales') abort(403);
@@ -42,7 +52,9 @@ class ServiceRosterController extends Controller
             return $sel;
         };
         $added = 0;
-        if ($req->input('term') === 'next') {
+        $terms = self::addableTerms();
+        if (!in_array($req->input('period'), $terms, true)) return Qs::json('Choose this term or next term.', false);
+        if ($req->input('period') === $terms['next']) {
             foreach ($ids as $sid) {
                 $sr = \App\Models\StudentRecord::where(['user_id' => $sid, 'grad' => 0])->first();
                 if (!$sr) continue;
@@ -52,7 +64,7 @@ class ServiceRosterController extends Controller
                 \App\Support\Fees::planServices($sr, $year, $sel);
                 $added++;
             }
-            return Qs::json($added ? "Added from next term for {$added} student".($added === 1 ? '' : 's').'.' : 'They already have it from next term.', true);
+            return Qs::json($added ? "Added for {$added} student".($added === 1 ? '' : 's').', billed when the term starts.' : 'They already have it next term.', true);
         }
         foreach ($ids as $sid) {
             if (!DB::table('student_records')->where(['user_id' => $sid, 'grad' => 0])->exists()) continue;
@@ -67,11 +79,11 @@ class ServiceRosterController extends Controller
 
     public function show(Request $req, $group)
     {
-        $years = OptionalFeeCharge::where('group', $group)->distinct()->orderByDesc('year')->pluck('year');
         $current = Qs::getCurrentSession();
-        $year = $years->contains($req->query('year')) ? $req->query('year') : $current;
-        // Services are billed term by term: the roster shows one term (this term by default). Sales: the whole year.
-        $term = in_array((int) $req->query('term'), [1, 2, 3], true) ? (int) $req->query('term') : \App\Support\Fees::termNow($year);
+        // The Academic Period filter of the finance pages: the terms chosen (this term by default).
+        $sel = \App\Support\TermSelection::fromRequest($req);
+        $periods = $sel->periods();
+        $year = $periods ? max(array_keys($periods)) : $current;
 
         $charges = DB::table('optional_fee_charges as c')
             ->join('users as u', 'u.id', '=', 'c.student_id')
@@ -79,8 +91,14 @@ class ServiceRosterController extends Controller
             ->leftJoin('my_classes as mc', 'mc.id', '=', 'sr.my_class_id')
             ->leftJoin('sections as s', 's.id', '=', 'sr.section_id')
             ->leftJoin('bus_routes as br', 'br.id', '=', 'c.bus_route_id')
-            ->where('c.group', $group)->where('c.year', $year)
-            ->when($group !== 'sales', function ($q) use ($term) { $q->where('c.term', $term); })
+            ->where('c.group', $group)
+            ->where(function ($q) use ($group, $periods, $sel) {
+                if (!$periods) return $q->whereRaw('1 = 0');
+                if ($group === 'sales') return $q->whereIn('c.year', array_keys($periods))->where(function ($q) use ($sel) { $sel->apply($q, 'c.created_at'); });
+                foreach ($periods as $session => $terms) {
+                    $q->orWhere(function ($q) use ($session, $terms) { $q->where('c.year', $session)->whereIn('c.term', $terms); });
+                }
+            })
             ->select('c.*', 'u.name', 'u.photo', 'sr.adm_no', 'sr.my_class_id', 'mc.name as class_name', 's.name as section_name', 'br.name as route_name')
             ->orderBy('u.name')->get();
 
@@ -130,20 +148,24 @@ class ServiceRosterController extends Controller
 
         $routes = BusRoute::orderBy('name')->get()->map(function ($r) { return ['value' => $r->id, 'label' => $r->name, 'both' => \App\Support\Money::r($r->amount_both), 'one_way' => \App\Support\Money::r($r->amount_one_way)]; })->values();
 
+        // Students can be added when one term is chosen: this term or next term.
+        $addable = self::addableTerms();
+        $addTerm = $group !== 'sales' && Qs::userIsTeamAdmin() && count($sel->keys) === 1 && in_array($sel->keys[0], $addable, true)
+            ? ['key' => $sel->keys[0], 'label' => $sel->label(), 'next' => $sel->keys[0] === $addable['next']] : null;
+
         return Inertia::render('Finance/Services', [
             'group' => $group,
             'label' => OptionalFeeCharge::GROUPS[$group],
-            'year' => $year,
-            'term' => $group === 'sales' ? null : $term,
-            'years' => $years->push($current)->unique()->sort()->reverse()->values(),
+            'selection' => $sel->toArray(),
+            'addTerm' => $addTerm,
             'rows' => $rows,
             'options' => $options,
             'routes' => $group === 'bus' ? $routes : [],
             'directions' => collect(BusRoute::DIRECTIONS)->map(function ($label, $value) { return compact('value', 'label'); })->values(),
             'classes' => ClassOrder::sort(DB::table('my_classes')->select('id', 'name', 'class_type_id')->get())->map(function ($c) { return ['value' => $c->id, 'label' => $c->name]; })->values(),
             'urls' => ['self' => route('finance.services', $group), 'config' => route('finance.config'),
-                'add' => $group !== 'sales' && Qs::userIsTeamAdmin() ? route('finance.services.add', $group) : null],
-            'pupils' => $group !== 'sales' && Qs::userIsTeamAdmin() && $year === $current
+                'add' => $addTerm ? route('finance.services.add', $group) : null],
+            'pupils' => $addTerm
                 ? DB::table('student_records as sr')->join('users as u', 'u.id', '=', 'sr.user_id')->where('sr.grad', 0)->orderBy('u.name')
                     ->get(['sr.user_id', 'u.name', 'sr.my_class_id'])->map(function ($s) { return ['id' => Qs::hash($s->user_id), 'name' => $s->name, 'class' => (int) $s->my_class_id]; })->values()
                 : [],

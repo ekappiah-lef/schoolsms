@@ -293,7 +293,7 @@ class FinanceSummary
         return ['items' => $items, 'rows' => $rows];
     }
 
-    const OTHER_CHARGES = 'Other charges on the bill';
+    const OTHER_CHARGES = 'Adjustments on individual bills';
 
     /**
      * One student's bill as items that add up to that bill (its own amount, not the fee's): the fee's items at
@@ -309,10 +309,44 @@ class FinanceSummary
 
         $items = $p->items->map(function ($i) { return [$i->name, Money::r($i->amount)]; })->all();
         $diff = Money::r($bill - array_sum(array_column($items, 1)));
-        if ($diff > 0) $items[] = [self::OTHER_CHARGES, $diff];
-        elseif ($diff < 0) $discount = Money::r($discount - $diff);
+        if ($diff > 0) {
+            // More than the fee: usually a new student's admission items put on the bill. Named when they
+            // add up exactly to the difference; anything else is an adjustment on that bill.
+            $named = self::admissionItemsFor($p, $diff);
+            if ($named !== null) $items = array_merge($items, $named);
+            else $items[] = [self::OTHER_CHARGES, $diff];
+        } elseif ($diff < 0) {
+            $discount = Money::r($discount - $diff);
+        }
 
         return [$items, $discount];
+    }
+
+    /** Items of the class's New Admission fee, not on this fee, that add up to $amount exactly (or null). */
+    protected static function admissionItemsFor(\App\Models\Payment $p, float $amount): ?array
+    {
+        static $cache = [];
+        $k = $p->id.':'.$amount;
+        if (array_key_exists($k, $cache)) return $cache[$k];
+        $cache[$k] = null;
+        if (!$p->my_class_id || $p->student_category === 'new') return null;
+        $new = \App\Models\Payment::with('items')->where(['year' => $p->year, 'my_class_id' => $p->my_class_id, 'student_category' => 'new'])
+            ->where(function ($q) use ($p) { $q->where('term', $p->term)->orWhereNull('term'); })->first();
+        if (!$new) return null;
+        $have = $p->items->map(function ($i) { return self::itemKey($i->name); })->all();
+        $extra = $new->items->filter(function ($i) use ($have) { return !in_array(self::itemKey($i->name), $have, true); })->values();
+        $n = min($extra->count(), 12);
+        // The smallest set of items that adds up exactly.
+        $best = null;
+        for ($mask = 1; $mask < (1 << $n); $mask++) {
+            $sum = 0; $set = [];
+            for ($i = 0; $i < $n; $i++) {
+                if ($mask & (1 << $i)) { $sum += Money::r($extra[$i]->amount); $set[] = [$extra[$i]->name, Money::r($extra[$i]->amount)]; }
+            }
+            if (abs($sum - $amount) < 0.005 && ($best === null || count($set) < count($best))) $best = $set;
+        }
+
+        return $cache[$k] = $best;
     }
 
     /**

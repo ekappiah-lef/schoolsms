@@ -53,8 +53,15 @@ class FeeSetupChangesTest extends TestCase
         $before = DB::table('optional_fee_charges')->count();
 
         $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), [
-            'students' => $students->map(function ($s) { return Qs::hash($s->user_id); })->implode(','), 'option' => $option->id, 'term' => 'next',
+            'students' => $students->map(function ($s) { return Qs::hash($s->user_id); })->implode(','), 'option' => $option->id, 'period' => implode(':', Fees::nextTerm($year, Fees::termNow($year))),
         ])->assertJson(['ok' => true]);
+        // Only this term or next term.
+        $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), [
+            'students' => Qs::hash($students[0]->user_id), 'option' => $option->id, 'period' => '1999-2000:1',
+        ])->assertJson(['ok' => false]);
+        // The roster opens on the Academic Period filter.
+        $this->actingAs($admin)->get(route('finance.services', 'feeding').'?periods='.$year.':'.Fees::termNow($year))->assertOk()
+            ->assertInertia(function ($p) { $p->has('selection.keys')->where('addTerm.next', false); });
 
         $this->assertSame($before, DB::table('optional_fee_charges')->count());   // nothing billed this term
         foreach ($students as $s) $this->assertContains($option->id, Fees::nextServices($s->fresh(), $year)['feeding']);
@@ -108,5 +115,21 @@ class FeeSetupChangesTest extends TestCase
         foreach (Fees::statement($students[1], $year)['school']['records'] as $b) {
             if ($b['title'] === 'Recon fees') $this->assertEqualsWithDelta($b['gross'], collect($b['items'])->sum('amount'), 0.001);
         }
+    }
+
+    /** A bill above the fee by exactly some New Admission items shows those items by name. */
+    public function testAdmissionItemsOnABillAreNamed()
+    {
+        $year = Qs::getCurrentSession();
+        $cls = DB::table('my_classes')->value('id');
+        $sid = DB::table('student_records')->value('user_id');
+        $fee = Payment::create(['title' => 'Named fees', 'amount' => 200, 'my_class_id' => $cls, 'year' => $year, 'term' => 3, 'ref_no' => 'T'.mt_rand(), 'student_category' => 'old']);
+        $fee->items()->create(['name' => 'Tuition', 'amount' => 200, 'sort' => 0]);
+        $new = Payment::create(['title' => 'Named new', 'amount' => 0, 'my_class_id' => $cls, 'year' => $year, 'term' => 3, 'ref_no' => 'T'.mt_rand(), 'student_category' => 'new']);
+        foreach ([['Admission Fee', 500], ['Admission Form', 30], ['ID Card', 200], ['Tuition Fee', 200]] as $n => [$name, $amt]) $new->items()->create(['name' => $name, 'amount' => $amt, 'sort' => $n]);
+        $id = DB::table('payment_records')->insertGetId(['payment_id' => $fee->id, 'student_id' => $sid, 'year' => $year, 'ref_no' => 'R'.mt_rand(), 'amount' => 430, 'discount' => 0, 'amt_paid' => 0, 'balance' => 430, 'paid' => 0]);
+
+        [$items] = FinanceSummary::billItems(\App\Models\PaymentRecord::find($id));
+        $this->assertSame(['Tuition', 'Admission Form', 'ID Card'], array_column($items, 0));
     }
 }
