@@ -151,4 +151,33 @@ class FeeSetupChangesTest extends TestCase
         $this->actingAs($teacher)->postJson(route('finance.services.add', 'feeding'), ['students' => $sid, 'option' => $option->id, 'period' => $period]);
         $this->assertSame(0, DB::table('optional_fee_charges')->where('fee_option_id', $option->id)->count() - 1);
     }
+
+    /** Next term's list shows who will be billed (carried over from this term), and bus pupils with no route. */
+    public function testNextTermListShowsCarriedOverAndMissingRoutes()
+    {
+        $admin = User::where('user_type', 'super_admin')->first();
+        [$y] = \App\Support\FinancePeriod::termOf(now());
+        DB::table('settings')->where('type', 'current_session')->update(['description' => $y.'-'.($y + 1)]);
+        $year = Qs::getCurrentSession();
+        $term = Fees::termNow($year);
+        $next = implode(':', Fees::nextTerm($year, $term));
+        if (!in_array($next, \App\Support\TermSelection::allKeys(), true)) $this->markTestSkipped('Next term is in next school year.');
+        [$a, $b] = StudentRecord::where('grad', 0)->limit(2)->get()->all();
+        DB::table('optional_fee_charges')->whereIn('student_id', [$a->user_id, $b->user_id])->delete();
+        $a->update(['next_services' => null, 'status' => 'active']); $b->update(['next_services' => null, 'status' => 'active']);
+        $option = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Lunch', 'amount' => 50, 'active' => true]);
+        $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), ['students' => Qs::hash($a->user_id), 'option' => $option->id, 'period' => $year.':'.$term])->assertJson(['ok' => true]);
+        DB::table('optional_fee_charges')->insert(['student_id' => $b->user_id, 'group' => 'bus', 'label' => 'Bus · Somewhere', 'amount' => 100, 'amt_paid' => 0, 'year' => $year, 'term' => $term, 'created_at' => now(), 'updated_at' => now()]);
+
+        $rows = function ($group) use ($admin, $next) {
+            $p = null;
+            $this->actingAs($admin)->get(route('finance.services', $group).'?periods='.$next)->assertOk()
+                ->assertInertia(function ($page) use (&$p) { $p = $page->toArray()['props']['rows']; });
+            return collect($p)->keyBy('id');
+        };
+        $feeding = $rows('feeding');
+        $this->assertSame('next', $feeding[Qs::hash($a->user_id)]['pending']);
+        $this->assertEqualsWithDelta(50, $feeding[Qs::hash($a->user_id)]['amount'], 0.001);
+        $this->assertSame('route', $rows('bus')[Qs::hash($b->user_id)]['pending']);
+    }
 }

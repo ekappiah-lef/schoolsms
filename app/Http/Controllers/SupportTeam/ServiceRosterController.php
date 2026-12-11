@@ -22,6 +22,47 @@ class ServiceRosterController extends Controller
         $this->middleware('teamAccount');
     }
 
+    /** Rows for next term's students not billed yet: what they will be billed when the term starts. */
+    protected function nextTermRows(string $group, string $year, string $key, array $billed): \Illuminate\Support\Collection
+    {
+        $term = \App\Support\Fees::termNow($year);
+        $students = DB::table('student_records as sr')->join('users as u', 'u.id', '=', 'sr.user_id')
+            ->leftJoin('my_classes as mc', 'mc.id', '=', 'sr.my_class_id')->leftJoin('sections as s', 's.id', '=', 'sr.section_id')
+            ->where('sr.grad', 0)->whereNotIn('sr.user_id', $billed)
+            ->where(function ($q) { $q->whereNull('sr.status')->orWhere('sr.status', '!=', 'away'); })
+            ->get(['sr.id', 'sr.user_id', 'sr.adm_no', 'sr.my_class_id', 'u.name', 'u.photo', 'mc.name as class_name', 's.name as section_name']);
+        // On the bus this term with no route (brought over without one): nothing to carry into next term.
+        $noRoute = $group === 'bus' ? OptionalFeeCharge::where(['group' => 'bus', 'year' => $year, 'term' => $term])
+            ->where(function ($q) { $q->whereNull('bus_route_id')->orWhere('bus_route_id', 0); })->get()->keyBy('student_id') : collect();
+        $routes = BusRoute::pluck('name', 'id');
+
+        return $students->map(function ($st) use ($group, $key, $noRoute, $routes) {
+            $sr = \App\Models\StudentRecord::find($st->id);
+            $plan = \App\Support\Fees::plannedServices($sr, $key);
+            $sel = $plan ?? \App\Support\Fees::nextServices($sr, Qs::getCurrentSession());
+            $lines = collect(\App\Support\Fees::chargesFromSelection($sel, (int) $st->user_id))->where('group', $group)->values();
+            $missing = $lines->isEmpty() && $plan === null && $noRoute->has($st->user_id);
+            if ($lines->isEmpty() && !$missing) return null;
+            $amount = \App\Support\Money::r($lines->sum('amount'));
+            $busLine = $lines->firstWhere('bus_route_id', '!=', null);
+
+            return [
+                'id' => Qs::hash($st->user_id), 'name' => $st->name, 'photo' => $st->photo, 'adm_no' => $st->adm_no,
+                'class_id' => $st->my_class_id, 'class' => trim($st->class_name.' '.$st->section_name),
+                'options' => $lines->pluck('fee_option_id')->filter()->map(function ($v) { return (int) $v; })->values(),
+                'route_id' => $busLine ? (int) $busLine['bus_route_id'] : null,
+                'route' => $busLine ? ($routes[$busLine['bus_route_id']] ?? null) : null,
+                'direction' => $busLine ? $busLine['bus_direction'] : null,
+                'lines' => $missing
+                    ? [['label' => $noRoute[$st->user_id]->label, 'amount' => 0.0, 'paid' => 0.0, 'balance' => 0.0]]
+                    : $lines->map(function ($l) { return ['label' => $l['label'], 'amount' => \App\Support\Money::r($l['amount']), 'paid' => 0.0, 'balance' => \App\Support\Money::r($l['amount'])]; })->all(),
+                'amount' => $amount, 'paid' => 0.0, 'balance' => $amount,
+                'pending' => $missing ? 'route' : 'next',
+                'invoice_url' => route('payments.invoice', Qs::hash($st->user_id)),
+            ];
+        })->filter()->values();
+    }
+
     /** "year:term" of this term and of next term: the terms students can be added to. */
     protected static function addableTerms(): array
     {
@@ -135,6 +176,13 @@ class ServiceRosterController extends Controller
                 'invoice_url' => route('payments.invoice', Qs::hash($f->student_id)),
             ];
         })->values();
+
+        // Next term, before it is billed: the students who will be billed (planned or carried over from this
+        // term) at the prices they will be billed; on the bus, also those on it this term with no route.
+        $addable = self::addableTerms();
+        if ($group !== 'sales' && count($sel->keys) === 1 && $sel->keys[0] === $addable['next']) {
+            $rows = $rows->concat($this->nextTermRows($group, $current, $sel->keys[0], $charges->pluck('student_id')->unique()->all()))->sortBy('name')->values();
+        }
 
         // Filter choices: every option/route seen on charges plus the active catalogue.
         if ($group === 'sales') {

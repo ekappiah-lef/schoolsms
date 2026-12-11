@@ -91,6 +91,8 @@ export default function ServiceRoster({
                 )
                     return false;
             }
+            if (status === "next" && r.pending !== "next") return false;
+            if (status === "route" && r.pending !== "route") return false;
             if (status === "owing" && r.balance <= 0) return false;
             if (status === "paid" && r.balance > 0) return false;
             if (status === "part" && !(r.paid > 0 && r.balance > 0))
@@ -218,7 +220,11 @@ export default function ServiceRoster({
                             className="w-40"
                             value={status === "all" ? "" : status}
                             onChange={(v) => setStatus(v || "all")}
-                            options={STATUSES}
+                            options={[
+                                ...(rows.some((r) => r.pending === "next") ? [{ value: "next", label: "Next term" }] : []),
+                                ...(rows.some((r) => r.pending === "route") ? [{ value: "route", label: "No route" }] : []),
+                                ...STATUSES,
+                            ]}
                             clearable
                             clearLabel="All payments"
                             placeholder="All payments"
@@ -385,7 +391,15 @@ export default function ServiceRoster({
                                                 {formatMoney(r.balance)}
                                             </td>
                                             <td className="px-3 py-3">
-                                                {r.balance <= 0 ? (
+                                                {r.pending === "route" ? (
+                                                    <Badge tone="danger">
+                                                        No route
+                                                    </Badge>
+                                                ) : r.pending === "next" ? (
+                                                    <Badge tone="neutral">
+                                                        Next term
+                                                    </Badge>
+                                                ) : r.balance <= 0 ? (
                                                     <Badge tone="success">
                                                         Paid
                                                     </Badge>
