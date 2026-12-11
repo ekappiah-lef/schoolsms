@@ -100,6 +100,7 @@ class PaymentController extends Controller
                     return ['id' => $c->id, 'name' => $c->name];
                 })->values(),
                 'categories' => $this->categoryOptions(),
+                'feeItems' => \App\Support\Lists::get('fee_items'),
                 'currentTerm' => \App\Support\FinancePeriod::termOf(now())[1],
                 'urls' => ['submit' => route('payments.store'), 'index' => route('payments.index')],
             ];
@@ -511,6 +512,7 @@ class PaymentController extends Controller
 
     public function store(PaymentCreate $req)
     {
+        if ($err = $this->itemsError($req, null)) return Qs::json($err, false);
         $data = $req->except(['items']);
         $data['year'] = $this->year;
         $data['ref_no'] = Pay::genRefCode();
@@ -537,6 +539,8 @@ class PaymentController extends Controller
                 'mode' => 'edit',
                 'session' => $pay->year,
                 'categories' => $this->categoryOptions(),
+                'feeItems' => \App\Support\Lists::get('fee_items'),
+                'classes' => ClassOrder::sort($this->my_class->all())->map(function ($c) { return ['id' => $c->id, 'name' => $c->name]; })->values(),
                 'payment' => [
                     'title' => $pay->title,
                     'amount' => \App\Support\Money::r($pay->amount),
@@ -544,6 +548,9 @@ class PaymentController extends Controller
                     'term' => $pay->term,
                     'items' => $pay->items->map(function ($i) { return ['name' => $i->name, 'amount' => Money::r($i->amount)]; })->values(),
                     'class' => optional($pay->my_class)->name,
+                    'my_class_id' => (string) ($pay->my_class_id ?? ''),
+                    // The class can be changed until a student is billed this fee.
+                    'class_locked' => \App\Models\PaymentRecord::where('payment_id', $pay->id)->exists(),
                     'method' => ucwords($pay->method),
                     'description' => $pay->description,
                     'ref_no' => $pay->ref_no,
@@ -553,14 +560,44 @@ class PaymentController extends Controller
         }, 'pages.support_team.payments.edit', $d);
     }
 
+    /** Breakdown items come from Dropdown lists (Fee breakdown items); names already on this fee may stay. */
+    protected function itemsError(Request $req, ?int $paymentId): ?string
+    {
+        if (!$req->filled('items')) return null;
+        $allowed = array_map('mb_strtolower', \App\Support\Lists::get('fee_items'));
+        $have = $paymentId ? \App\Models\PaymentItem::where('payment_id', $paymentId)->pluck('name')->map(function ($n) { return mb_strtolower($n); })->all() : [];
+        foreach ((array) json_decode((string) $req->items, true) as $i) {
+            $n = mb_strtolower(trim((string) ($i['name'] ?? '')));
+            if ($n !== '' && !in_array($n, $allowed, true) && !in_array($n, $have, true)) return 'Choose each item from the list.';
+        }
+        return null;
+    }
+
     public function update(PaymentUpdate $req, $id)
     {
-        $data = $req->except(['items']);
+        if ($err = $this->itemsError($req, (int) $id)) return Qs::json($err, false);
+        $data = $req->except(['items', 'my_class_id']);
+        if ($req->has('my_class_id')) {
+            $pay = $this->pay->find($id);
+            $cls = $req->my_class_id ? (int) $req->my_class_id : null;
+            if ($cls !== ($pay->my_class_id ? (int) $pay->my_class_id : null)) {
+                if (\App\Models\PaymentRecord::where('payment_id', $id)->exists()) {
+                    return Qs::json('Students have already been billed this fee, so its class cannot be changed.', false);
+                }
+                if ($cls && !\App\Models\MyClass::whereKey($cls)->exists()) return Qs::json('Choose a class.', false);
+                $data['my_class_id'] = $cls;
+            }
+        }
         if ($req->has('student_category')) {
             $data['student_category'] = $req->student_category ?: 'all';
         }
         if ($req->has('term')) {
             $data['term'] = $req->term ?: null;
+            // A fee's term is fixed once students are billed it (their bills belong to that term).
+            $old = $this->pay->find($id)->term;
+            if ((string) $old !== (string) $data['term'] && \App\Models\PaymentRecord::where('payment_id', $id)->exists()) {
+                return Qs::json('Students have already been billed this fee, so its term cannot be changed. Duplicate it for another term.', false);
+            }
         }
         $this->pay->update($id, $data);
 

@@ -22,25 +22,41 @@ class ServiceRosterController extends Controller
         $this->middleware('teamAccount');
     }
 
-    /** Admins: give a service to the chosen students, billed for the whole of this term. */
+    /** Admins: give a service to the chosen students: billed now for the whole of this term, or from next term. */
     public function add(Request $req, $group)
     {
         if (!Qs::userIsTeamAdmin() || $group === 'sales') abort(403);
         $year = Qs::getCurrentSession();
         $ids = collect(explode(',', (string) $req->input('students')))->map(function ($h) { return (int) Qs::decodeHash(trim($h)); })->filter()->unique();
         if ($ids->isEmpty()) return Qs::json('Choose at least one student.', false);
+        $route = null;
         if ($group === 'bus') {
             $route = BusRoute::where('active', true)->find((int) $req->input('route'));
             if (!$route || !isset(BusRoute::DIRECTIONS[$req->input('direction')])) return Qs::json('Choose the route and direction.', false);
         } elseif (!DB::table('fee_options')->where(['id' => (int) $req->input('option'), 'group' => $group, 'active' => 1])->exists()) {
             return Qs::json('Choose the service.', false);
         }
+        $add = function (array $sel) use ($group, $route, $req) {
+            if ($group === 'bus') { $sel['bus_route_id'] = $route->id; $sel['bus_direction'] = $req->input('direction'); }
+            else { $sel[$group] = array_values(array_unique(array_merge(array_map('intval', (array) ($sel[$group] ?? [])), [(int) $req->input('option')]))); }
+            return $sel;
+        };
         $added = 0;
+        if ($req->input('term') === 'next') {
+            foreach ($ids as $sid) {
+                $sr = \App\Models\StudentRecord::where(['user_id' => $sid, 'grad' => 0])->first();
+                if (!$sr) continue;
+                $now = \App\Support\Fees::nextServices($sr, $year);
+                $sel = $add($now);
+                if ($sel == $now) continue;
+                \App\Support\Fees::planServices($sr, $year, $sel);
+                $added++;
+            }
+            return Qs::json($added ? "Added from next term for {$added} student".($added === 1 ? '' : 's').'.' : 'They already have it from next term.', true);
+        }
         foreach ($ids as $sid) {
             if (!DB::table('student_records')->where(['user_id' => $sid, 'grad' => 0])->exists()) continue;
-            $sel = \App\Support\Fees::selectionFor($sid, $year);
-            if ($group === 'bus') { $sel['bus_route_id'] = $route->id; $sel['bus_direction'] = $req->input('direction'); }
-            else { $sel[$group] = array_values(array_unique(array_merge((array) ($sel[$group] ?? []), [(int) $req->input('option')]))); }
+            $sel = $add(\App\Support\Fees::selectionFor($sid, $year));
             $before = OptionalFeeCharge::where(['student_id' => $sid, 'year' => $year])->count();
             \App\Support\Fees::syncOptional($sid, $year, $sel);
             if (OptionalFeeCharge::where(['student_id' => $sid, 'year' => $year])->count() > $before) $added++;

@@ -224,6 +224,15 @@ class FinanceSummary
      * services (Feeding, Bus, Extra-curricular) and shop sales. What was billed, paid and is still owed,
      * school-wide and per student; the items add up to invoiced() for the same selection.
      */
+    /** Fee item names that mean the same item ("Tuition", "Tuition Fee", "MEDICALS", "Medical fee", "P.T.A Dues") share a key. */
+    public static function itemKey(string $name): string
+    {
+        $k = strtolower(preg_replace('/[^a-z0-9&]+/i', '', $name));
+        $k = str_replace('&', 'and', $k);
+        $k = preg_replace('/(fees|fee|dues|items|item)$/', '', $k) ?: $k;
+        return rtrim($k, 's') ?: $k;
+    }
+
     public static function itemBreakdown(TermSelection $sel): array
     {
         $lines = [];
@@ -236,8 +245,8 @@ class FinanceSummary
                 ->get();
             foreach ($records as $pr) {
                 $p = $pr->payment;
-                $items = $p->items->count() ? $p->items->map(function ($i) { return [$i->name, Money::r($i->amount)]; })->all() : [[$p->title, \App\Support\Money::r($p->amount)]];
-                foreach (self::splitBill($items, \App\Support\Money::r($pr->discount), \App\Support\Money::r($pr->amt_paid)) as [$name, $amt, $paid]) {
+                [$items, $discount] = self::billItems($pr);
+                foreach (self::splitBill($items, $discount, \App\Support\Money::r($pr->amt_paid)) as [$name, $amt, $paid]) {
                     $lines[] = ['kind' => 'school', 'item' => $name, 'student_id' => $pr->student_id, 'class' => optional($p->my_class)->name ?? ($classNames[$classOf[$pr->student_id] ?? 0] ?? null), 'fee' => $p->title.' · '.$p->year, 'amount' => $amt, 'paid' => $paid];
                 }
             }
@@ -254,10 +263,14 @@ class FinanceSummary
             ->whereIn('u.id', collect($lines)->pluck('student_id')->unique())
             ->select('u.id', 'u.name', 'sr.adm_no', 'p.name as parent', 'p.phone as parent_phone', 'sec.name as section')->get()->keyBy('id');
 
+        // Lines never billed (e.g. a 0.00 item on a migrated fee) are left out; one name per item, the spelling used most.
+        $lines = array_values(array_filter($lines, function ($l) { return $l['amount'] > 0 || $l['paid'] > 0; }));
+        $shown = collect($lines)->groupBy(function ($l) { return $l['kind'].':'.self::itemKey($l['item']); })
+            ->map(function ($g) { return $g->countBy('item')->sortDesc()->keys()->first(); });
         $totals = [];
         $rows = [];
         foreach ($lines as $l) {
-            $name = $l['item'];
+            $name = $shown[$l['kind'].':'.self::itemKey($l['item'])];
             $totals[$name] = $totals[$name] ?? ['name' => $name, 'kind' => $l['kind'], 'billed' => 0, 'paid' => 0, 'students' => []];
             $totals[$name]['billed'] += $l['amount'];
             $totals[$name]['paid'] += $l['paid'];
@@ -278,6 +291,28 @@ class FinanceSummary
             ->map(function ($t) { return ['students' => count($t['students']), 'due' => $t['billed'] - $t['paid']] + $t; })->values();
 
         return ['items' => $items, 'rows' => $rows];
+    }
+
+    const OTHER_CHARGES = 'Other charges on the bill';
+
+    /**
+     * One student's bill as items that add up to that bill (its own amount, not the fee's): the fee's items at
+     * their amounts, anything more on the bill as "Other charges on the bill", anything less taken off like a
+     * discount. A fee without items is one line, its title. Returns [items, discount].
+     */
+    public static function billItems(\App\Models\PaymentRecord $pr): array
+    {
+        $p = $pr->payment;
+        $bill = Money::r($pr->billAmount());
+        $discount = Money::r($pr->discount);
+        if (!$p->items->count()) return [[[$p->title, $bill]], $discount];
+
+        $items = $p->items->map(function ($i) { return [$i->name, Money::r($i->amount)]; })->all();
+        $diff = Money::r($bill - array_sum(array_column($items, 1)));
+        if ($diff > 0) $items[] = [self::OTHER_CHARGES, $diff];
+        elseif ($diff < 0) $discount = Money::r($discount - $diff);
+
+        return [$items, $discount];
     }
 
     /**

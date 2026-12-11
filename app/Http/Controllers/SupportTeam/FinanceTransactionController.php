@@ -50,7 +50,7 @@ class FinanceTransactionController extends Controller
 
     public function store(Request $req)
     {
-        FinanceTransaction::create($this->validated($req) + ['recorded_by' => Auth::id()]);
+        FinanceTransaction::create($this->validated($req, null) + ['recorded_by' => Auth::id()]);
 
         return Qs::jsonStoreOk();
     }
@@ -60,7 +60,7 @@ class FinanceTransactionController extends Controller
         $t = FinanceTransaction::findOrFail($id);
         $fields = ['type', 'category', 'amount', 'date', 'method', 'reference', 'description'];
         $before = self::snapshot($t, $fields);
-        $t->update($this->validated($req));
+        $t->update($this->validated($req, $t));
         $after = self::snapshot($t->fresh(), $fields);
         if ($before != $after) {
             FinanceLog::add('update_entry', 'finance_transaction', $t->id, ['amount' => \App\Support\Money::r($t->amount), 'before' => $before, 'after' => $after]);
@@ -123,7 +123,7 @@ class FinanceTransactionController extends Controller
         ];
     }
 
-    protected function validated(Request $req): array
+    protected function validated(Request $req, ?FinanceTransaction $t): array
     {
         $d = $req->validate([
             'type' => 'required|in:income,expense',
@@ -134,8 +134,12 @@ class FinanceTransactionController extends Controller
             'reference' => 'nullable|string|max:100',
             'description' => 'nullable|string|max:255',
         ]);
-        // A new category or method typed here is offered next time (Dropdown lists).
-        \App\Support\Lists::add($d['type'] === 'income' ? 'income_categories' : 'expense_categories', $d['category']);
+        // Categories come from Dropdown lists only (an old entry may keep the category it already has).
+        $list = \App\Support\Lists::get($d['type'] === 'income' ? 'income_categories' : 'expense_categories');
+        $kept = $t && $t->type === $d['type'] && $t->category === $d['category'];
+        if (!$kept && !in_array($d['category'], $list, true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['category' => 'Choose a category from the list.']);
+        }
         \App\Support\Lists::add('payment_methods', $d['method'] ?? null);
 
         return $d;

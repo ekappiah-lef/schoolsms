@@ -12,12 +12,13 @@ class Lists
 {
     /** group => [label, [key => label]] */
     const GROUPS = [
-        'finance' => ['Finance', ['income_categories' => 'Income categories', 'expense_categories' => 'Expense categories', 'payment_methods' => 'Payment methods', 'inventory_categories' => 'Sales item categories']],
+        'finance' => ['Finance', ['fee_items' => 'Fee breakdown items', 'income_categories' => 'Income categories', 'expense_categories' => 'Expense categories', 'payment_methods' => 'Payment methods', 'inventory_categories' => 'Sales item categories']],
         'timetable' => ['Timetables', ['break_names' => 'Breaks and activities']],
         'staff' => ['Staff', ['job_titles' => 'Job titles']],
     ];
 
     const DEFAULTS = [
+        'fee_items' => ['Tuition', 'Medicals', 'Maintenance', 'P.T.A', 'Toiletries', 'Uniform', 'ID card', 'Admission form', 'Books'],
         'income_categories' => ['Capital injection', 'Donation', 'Grant', 'Uniform & book sales', 'Other income'],
         'expense_categories' => ['Salaries', 'Utilities', 'Rent', 'Food supplies', 'Transport & fuel', 'Maintenance & repairs', 'Stationery', 'Bank charges', 'Other expense'],
         'payment_methods' => ['Cash', 'Mobile payment', 'Bank transfer', 'Cheque', 'Other'],
@@ -42,6 +43,11 @@ class Lists
             $used = DB::table('finance_transactions')->where('type', $key === 'income_categories' ? 'income' : 'expense')->distinct()->orderBy('category')->pluck('category')->all();
         } elseif ($key === 'inventory_categories') {
             $used = DB::table('inventory_items')->distinct()->orderBy('category')->pluck('category')->all();
+        } elseif ($key === 'fee_items') {
+            // The school's own item names, one spelling each (the one used most), in place of the standard list.
+            $used = DB::table('payment_items')->select('name', DB::raw('count(*) as n'))->groupBy('name')->orderByDesc('n')->get()
+                ->groupBy(function ($r) { return FinanceSummary::itemKey($r->name); })->map(function ($g) { return $g->first()->name; })->sort()->values()->all();
+            if ($used) return self::clean($used);
         } elseif ($key === 'job_titles') {
             $used = DB::table('staff_records')->whereNotNull('job_title')->where('job_title', '!=', '')->distinct()->orderBy('job_title')->pluck('job_title')->all();
         }

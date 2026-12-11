@@ -539,6 +539,16 @@ class Fees
      | Statement: both invoices with breakdowns and running balances
      * -----------------------------------------------------------------*/
 
+    /** A bill's items for the statement: they add up to the bill (before its discount). */
+    protected static function statementItems(PaymentRecord $pr): array
+    {
+        [$items, $discount] = FinanceSummary::billItems($pr);
+        $less = Money::r($discount - Money::r($pr->discount));
+        if ($less > 0) $items[] = ['Adjustment', -$less];
+
+        return array_map(function ($i) { return ['name' => $i[0], 'amount' => Money::r($i[1])]; }, $items);
+    }
+
     public static function statement(int $studentId, ?string $year = null, bool $withUrls = false): array
     {
         $records = PaymentRecord::where('student_id', $studentId)->with(['payment.items', 'receipt'])
@@ -564,9 +574,8 @@ class Fees
                 'paid' => $paid,
                 'balance' => max($amount - $paid, 0),
                 'cleared' => (bool) $pr->paid,
-                'items' => $pr->payment->items->map(function ($i) {
-                    return ['name' => $i->name, 'amount' => Money::r($i->amount)];
-                })->values(),
+                // The items of this student's own bill, adding up to it (see FinanceSummary::billItems).
+                'items' => $pr->payment->items->count() ? self::statementItems($pr) : [],
                 'receipts' => $pr->receipt->sortByDesc('id')->map(function ($r) use ($withUrls) {
                     return ['id' => 's'.$r->id, 'number' => 'SF-'.str_pad($r->id, 6, '0', STR_PAD_LEFT), 'amount' => Money::r($r->amt_paid), 'balance' => Money::r($r->balance), 'date' => optional($r->paid_on)->toDateString(),
                         'urls' => $withUrls ? \App\Http\Controllers\SupportTeam\ReceiptController::urls('school', $r->id) : null];

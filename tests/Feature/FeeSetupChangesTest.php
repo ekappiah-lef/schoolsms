@@ -1,0 +1,112 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Helpers\Qs;
+use App\Models\Payment;
+use App\Models\StudentRecord;
+use App\Support\Fees;
+use App\Support\FinanceSummary;
+use App\Support\Lists;
+use App\User;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** Fee class until billed, bulk services from next term, one name per fee item, categories from the list only. */
+class FeeSetupChangesTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        DB::beginTransaction();
+        \App\Support\SchoolConfig::flush();
+    }
+
+    protected function tearDown(): void
+    {
+        DB::rollBack();
+        \App\Support\SchoolConfig::flush();
+        parent::tearDown();
+    }
+
+    public function testFeeClassCanChangeUntilBilled()
+    {
+        $admin = User::where('user_type', 'super_admin')->first();
+        $class = DB::table('my_classes')->first();
+        $p = Payment::create(['title' => 'Next term fees', 'amount' => 100, 'year' => Qs::getCurrentSession(), 'my_class_id' => null, 'ref_no' => 'T'.mt_rand(), 'student_category' => 'all']);
+
+        $this->actingAs($admin)->putJson(route('payments.update', $p->id), ['title' => 'Next term fees', 'my_class_id' => $class->id])->assertJson(['ok' => true]);
+        $this->assertSame((int) $class->id, (int) $p->fresh()->my_class_id);
+
+        $student = DB::table('student_records')->first();
+        DB::table('payment_records')->insert(['payment_id' => $p->id, 'student_id' => $student->user_id, 'year' => $p->year, 'ref_no' => 'R'.mt_rand(), 'amt_paid' => 0, 'balance' => 100, 'paid' => 0]);
+        $this->actingAs($admin)->putJson(route('payments.update', $p->id), ['title' => 'Next term fees', 'my_class_id' => ''])->assertJson(['ok' => false]);
+        $this->assertSame((int) $class->id, (int) $p->fresh()->my_class_id);
+    }
+
+    public function testBulkServiceFromNextTerm()
+    {
+        $admin = User::where('user_type', 'super_admin')->first();
+        $option = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Lunch', 'amount' => 50, 'active' => true]);
+        $students = StudentRecord::where('grad', 0)->limit(2)->get();
+        $year = Qs::getCurrentSession();
+        $before = DB::table('optional_fee_charges')->count();
+
+        $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), [
+            'students' => $students->map(function ($s) { return Qs::hash($s->user_id); })->implode(','), 'option' => $option->id, 'term' => 'next',
+        ])->assertJson(['ok' => true]);
+
+        $this->assertSame($before, DB::table('optional_fee_charges')->count());   // nothing billed this term
+        foreach ($students as $s) $this->assertContains($option->id, Fees::nextServices($s->fresh(), $year)['feeding']);
+    }
+
+    public function testItemSpellingsShareOneName()
+    {
+        foreach ([['Tuition', 'Tuition Fee'], ['MEDICALS', 'Medical fee'], ['P.T.A', 'P.T.A Dues'], ['Extra - Curricular fee', 'EXTRA-CURRICULAR'], ['Books & Stationery', 'Books and Stationery']] as [$a, $b]) {
+            $this->assertSame(FinanceSummary::itemKey($a), FinanceSummary::itemKey($b));
+        }
+        $this->assertNotSame(FinanceSummary::itemKey('Admission Fee'), FinanceSummary::itemKey('Admission Form'));
+    }
+
+    public function testExpenseCategoryMustBeFromTheList()
+    {
+        $acc = User::where('user_type', 'super_admin')->first();
+        Lists::set('expense_categories', ['Salaries']);
+        $base = ['type' => 'expense', 'amount' => 10, 'date' => now()->toDateString(), 'method' => 'Cash'];
+
+        $this->actingAs($acc)->postJson(route('finance.transactions.store'), $base + ['category' => 'Something new'])->assertStatus(422);
+        $this->assertSame(['Salaries'], Lists::get('expense_categories'));
+        $this->actingAs($acc)->postJson(route('finance.transactions.store'), $base + ['category' => 'Salaries'])->assertJson(['ok' => true]);
+    }
+
+    /** Fee breakdown adds up to the students' own bills: more or less than the fee's items, and fees without items. */
+    public function testFeeBreakdownMatchesTheBills()
+    {
+        $year = Qs::getCurrentSession();
+        $students = DB::table('student_records')->limit(3)->pluck('user_id')->all();
+        $itemised = Payment::create(['title' => 'Recon fees', 'amount' => 300, 'year' => $year, 'term' => 3, 'ref_no' => 'T'.mt_rand(), 'student_category' => 'all']);
+        $itemised->items()->create(['name' => 'Tuition', 'amount' => 200, 'sort' => 0]);
+        $itemised->items()->create(['name' => 'P.T.A', 'amount' => 100, 'sort' => 1]);
+        $plain = Payment::create(['title' => 'Recon books', 'amount' => 0, 'year' => $year, 'term' => 3, 'ref_no' => 'T'.mt_rand(), 'student_category' => 'all']);
+        $bills = [
+            [$itemised->id, $students[0], 450, 20, 300],    // more than the items
+            [$itemised->id, $students[1], 250, 0, 250],     // less than the items
+            [$plain->id, $students[2], 120, 10, 50],        // a fee without items, amount 0
+        ];
+        foreach ($bills as [$pid, $sid, $amount, $disc, $paid]) {
+            DB::table('payment_records')->insert(['payment_id' => $pid, 'student_id' => $sid, 'year' => $year, 'ref_no' => 'R'.mt_rand(), 'amount' => $amount, 'discount' => $disc, 'amt_paid' => $paid, 'balance' => $amount - $disc - $paid, 'paid' => 0]);
+        }
+
+        $d = FinanceSummary::itemBreakdown(\App\Support\TermSelection::of([$year.':3']));
+        $mine = collect($d['rows'])->filter(function ($r) { return str_starts_with($r['fee'], 'Recon '); });
+        $this->assertEqualsWithDelta(450 - 20 + 250 + 120 - 10, $mine->sum('amount'), 0.001);
+        $this->assertEqualsWithDelta(300 + 250 + 50, $mine->sum('paid'), 0.001);
+        $this->assertContains(FinanceSummary::OTHER_CHARGES, $mine->pluck('item')->all());
+        $this->assertContains('Recon books', $mine->pluck('item')->all());
+
+        // The parent's statement lists items that add up to each bill.
+        foreach (Fees::statement($students[1], $year)['school']['records'] as $b) {
+            if ($b['title'] === 'Recon fees') $this->assertEqualsWithDelta($b['gross'], collect($b['items'])->sum('amount'), 0.001);
+        }
+    }
+}

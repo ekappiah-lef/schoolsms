@@ -5,8 +5,16 @@ import { Banknote, Plus, X } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, InfoCallout, ModuleHeader, ModuleTabs, NativeSelect, SetupCard, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/select';
 import { submitForm } from '@/lib/http';
 import { addMoney, cn, formatMoney } from '@/lib/utils';
+
+/** Same item, other spelling ("Tuition Fee", "MEDICALS", "P.T.A Dues"): matches FinanceSummary::itemKey. */
+const itemKey = (n) => {
+    let k = String(n).replace(/[^a-z0-9&]+/gi, '').toLowerCase().replace(/&/g, 'and');
+    k = k.replace(/(fees|fee|dues|items|item)$/, '') || k;
+    return k.replace(/s+$/, '') || k;
+};
 
 /** Starting points for the breakdown; amounts are filled in by the school. */
 const TEMPLATES = {
@@ -19,11 +27,12 @@ const TEMPLATES = {
  * A fee can be itemised (Tuition, Medicals, P.T.A …); its amount is then the
  * sum of the items, and parents see the breakdown on their invoice.
  */
-export default function PaymentForm({ mode, session, classes, categories, payment, copy, currentTerm, urls }) {
+export default function PaymentForm({ mode, session, classes, categories, payment, copy, currentTerm, feeItems = [], urls }) {
     const editing = mode === 'edit';
+    const classLocked = editing && payment.class_locked;
     const blank = { title: '', my_class_id: '', method: 'Cash', amount: '', description: '', student_category: 'all', term: String(currentTerm ?? ''), items: [] };
     const initial = editing
-        ? { ...blank, title: payment.title, description: payment.description ?? '', student_category: payment.student_category, term: String(payment.term ?? ''), items: payment.items.map((i) => ({ ...i })) }
+        ? { ...blank, my_class_id: payment.my_class_id ?? '', title: payment.title, description: payment.description ?? '', student_category: payment.student_category, term: String(payment.term ?? ''), items: payment.items.map((i) => ({ ...i })) }
         : copy
           ? { ...blank, title: copy.title, description: copy.description ?? '', student_category: copy.student_category, term: String(copy.term ?? ''),
               amount: copy.items.length ? '' : String(copy.amount), items: copy.items.map((i) => ({ ...i })) }
@@ -41,7 +50,9 @@ export default function PaymentForm({ mode, session, classes, categories, paymen
     const setItem = (idx, k, v) => set('items', data.items.map((it, i) => (i === idx ? { ...it, [k]: v } : it)));
     const addItem = (name = '') => set('items', [...data.items, { name, amount: '' }]);
     const removeItem = (idx) => set('items', data.items.filter((_, i) => i !== idx));
-    const applyTemplate = (key) => set('items', TEMPLATES[key].map((name) => ({ name, amount: '' })));
+    // The school's own spelling of each starting item, from Dropdown lists.
+    const applyTemplate = (key) =>
+        set('items', TEMPLATES[key].map((t) => feeItems.find((n) => itemKey(n) === itemKey(t))).filter(Boolean).map((name) => ({ name, amount: '' })));
 
     const submit = async () => {
         const errs = {};
@@ -56,7 +67,7 @@ export default function PaymentForm({ mode, session, classes, categories, paymen
         setProcessing(true);
         const items = JSON.stringify(data.items.map((i) => ({ name: i.name.trim(), amount: Number(i.amount) })));
         const payload = editing
-            ? { title: data.title, description: data.description, student_category: data.student_category, term: data.term, items }
+            ? { title: data.title, ...(payment.class_locked ? {} : { my_class_id: data.my_class_id, term: data.term }), description: data.description, student_category: data.student_category, items }
             : { ...data, amount: itemised ? itemsTotal : data.amount, items: itemised ? items : '' };
         const result = await submitForm(urls.submit, payload, { method: editing ? 'put' : 'post' });
         setProcessing(false);
@@ -88,9 +99,9 @@ export default function PaymentForm({ mode, session, classes, categories, paymen
                     <Field label="Fee Title" required  error={errors.title} span={2}>
                         <input className={fieldInput} value={data.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g., School fees" aria-invalid={!!errors.title || undefined} autoFocus />
                     </Field>
-                    <Field label="Applies To" hint={editing ? 'Fixed after creation.' : 'Leave as “All classes” to charge every class.'} error={errors.my_class_id}>
-                        <NativeSelect value={editing ? 'x' : data.my_class_id} onChange={(v) => set('my_class_id', v)} disabled={editing}>
-                            {editing ? (
+                    <Field label="Applies To" hint={classLocked ? 'Fixed once students are billed.' : 'Leave as “All classes” to charge every class.'} error={errors.my_class_id}>
+                        <NativeSelect value={classLocked ? 'x' : data.my_class_id} onChange={(v) => set('my_class_id', v)} disabled={classLocked}>
+                            {classLocked ? (
                                 <option value="x">{payment.class ?? 'All classes'}</option>
                             ) : (
                                 <>
@@ -115,7 +126,7 @@ export default function PaymentForm({ mode, session, classes, categories, paymen
                     </Field>
 
                     <Field label="Term" hint="Bills are reported per term (Term 1 Aug–Dec, Term 2 Jan–Apr, Term 3 May–Jul).">
-                        <NativeSelect value={data.term} onChange={(v) => set('term', v)}>
+                        <NativeSelect value={data.term} onChange={(v) => set('term', v)} disabled={classLocked}>
                             <option value="">Whole year</option>
                             <option value="1">Term 1</option>
                             <option value="2">Term 2</option>
@@ -139,12 +150,13 @@ export default function PaymentForm({ mode, session, classes, categories, paymen
                         <div className={cn('overflow-hidden rounded-lg shadow-field', errors.items && 'shadow-[0_0_0_1.5px_rgb(var(--danger))]')}>
                             {data.items.map((it, i) => (
                                 <div key={i} className="flex items-center gap-2 border-b border-border px-2 py-1.5">
-                                    <input
-                                        className="h-9 min-w-0 flex-1 rounded-md border-0 bg-transparent px-2 text-sm focus:bg-muted focus:outline-none"
+                                    <Combobox
+                                        className="min-w-0 flex-1"
                                         value={it.name}
-                                        onChange={(e) => setItem(i, 'name', e.target.value)}
-                                        placeholder="Item, e.g. Tuition"
-                                        aria-label={`Item ${i + 1} name`}
+                                        onChange={(v) => setItem(i, 'name', v)}
+                                        options={[...new Set([...feeItems, ...(it.name ? [it.name] : [])])].map((n) => ({ value: n, label: n }))}
+                                        placeholder="Choose an item"
+                                        clearable={false}
                                     />
                                     <input
                                         className="tabular h-9 w-32 rounded-md border-0 bg-transparent px-2 text-right text-sm focus:bg-muted focus:outline-none"

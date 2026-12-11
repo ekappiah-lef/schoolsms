@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Modal } from "@/components/ui/dialog";
+import { Segmented } from "@/components/ui/tabs";
 import { submitForm } from "@/lib/http";
 import { toast } from "sonner";
 import { MultiSelect, Select } from "@/components/ui/select";
@@ -516,13 +517,15 @@ function AddToService({ url, group, label, options, routes, directions, classes,
     const [option, setOption] = useState("");
     const [route, setRoute] = useState("");
     const [direction, setDirection] = useState("both");
+    const [term, setTerm] = useState("next");
     const [busy, setBusy] = useState(false);
     const isBus = group === "bus";
     const list = pupils.filter((p) => String(p.class) === String(cls));
+    const names = Object.fromEntries(pupils.map((p) => [p.id, p.name]));
     const toggle = (id) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
     const save = async () => {
         setBusy(true);
-        const r = await submitForm(url, { students: picked.join(","), option, route, direction });
+        const r = await submitForm(url, { students: picked.join(","), option, route, direction, term });
         setBusy(false);
         if (!r.ok) return toast.error(r.message);
         toast.success(r.message);
@@ -561,11 +564,22 @@ function AddToService({ url, group, label, options, routes, directions, classes,
                     ) : (
                         <Select value={option} onChange={setOption} options={options.map((o) => ({ value: String(o.value), label: o.label }))} placeholder="Service" />
                     )}
-                    <Select value={cls} onChange={(v) => { setCls(v); setPicked([]); }} options={classes.map((c) => ({ value: String(c.value), label: c.label }))} placeholder="Class" />
+                    <Segmented
+                        value={term}
+                        onChange={setTerm}
+                        options={[
+                            { value: "next", label: "From next term" },
+                            { value: "current", label: "This term" },
+                        ]}
+                    />
+                    <Select value={cls} onChange={setCls} options={classes.map((c) => ({ value: String(c.value), label: c.label }))} placeholder="Class" />
                     {cls && (
                         <div className="max-h-72 overflow-y-auto rounded-lg border border-border p-2">
                             <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted">
-                                <Checkbox checked={list.length > 0 && picked.length === list.length} onCheckedChange={(v) => setPicked(v ? list.map((p) => p.id) : [])} />
+                                <Checkbox
+                                    checked={list.length > 0 && list.every((p) => picked.includes(p.id))}
+                                    onCheckedChange={(v) => setPicked((x) => (v ? [...new Set([...x, ...list.map((p) => p.id)])] : x.filter((id) => !list.some((p) => p.id === id))))}
+                                />
                                 All
                             </label>
                             {list.map((p) => (
@@ -573,6 +587,15 @@ function AddToService({ url, group, label, options, routes, directions, classes,
                                     <Checkbox checked={picked.includes(p.id)} onCheckedChange={() => toggle(p.id)} />
                                     {p.name}
                                 </label>
+                            ))}
+                        </div>
+                    )}
+                    {picked.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                            {picked.map((id) => (
+                                <button key={id} type="button" onClick={() => toggle(id)} className="rounded-full bg-muted px-2.5 py-1 text-xs hover:bg-subtle">
+                                    {names[id]} ×
+                                </button>
                             ))}
                         </div>
                     )}

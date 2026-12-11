@@ -4,10 +4,10 @@ import { ArrowDownLeft, ArrowUpRight, Landmark, Pencil, Printer, Trash2, Wallet 
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, InfoCallout, ModuleHeader, ModuleTabs, NativeSelect, RegistryCard, RowIconButton, SetupCard, SummaryTile, fieldInput, useModuleTab } from '@/components/app/module';
 import { useConfirmAction } from '@/components/app/confirm-action';
-import { ComboInput } from '@/components/app/combo-input';
+
 import { DatePicker } from '@/components/ui/date-picker';
 import { Segmented } from '@/components/ui/tabs';
-import { Select } from '@/components/ui/select';
+import { Combobox, Select } from '@/components/ui/select';
 import { useModuleForm } from '@/lib/use-module-form';
 import { PeriodFilter } from '@/components/fees/period-picker';
 import { cn, formatDate, formatMoney } from '@/lib/utils';
@@ -82,13 +82,12 @@ export default function FinanceTransactions({ session, categories, methods = [],
                                     ]}
                                 />
                             </Field>
-                            <Field label="Category" required error={form.errors.category} aside="Choose or type your own">
-                                <ComboInput
-                                    options={suggestions}
+                            <Field label="Category" required error={form.errors.category}>
+                                <Combobox
+                                    options={[...new Set([...suggestions, ...(form.data.category ? [form.data.category] : [])])].map((c) => ({ value: c, label: c }))}
                                     value={form.data.category}
                                     onChange={(v) => form.set('category', v)}
-                                    maxLength={60}
-                                    placeholder={form.data.type === 'income' ? 'e.g. Capital injection' : 'e.g. Salaries'}
+                                    placeholder="Choose a category"
                                     invalid={!!form.errors.category}
                                 />
                             </Field>
