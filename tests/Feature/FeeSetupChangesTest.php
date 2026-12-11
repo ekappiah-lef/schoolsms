@@ -179,5 +179,15 @@ class FeeSetupChangesTest extends TestCase
         $this->assertSame('next', $feeding[Qs::hash($a->user_id)]['pending']);
         $this->assertEqualsWithDelta(50, $feeding[Qs::hash($a->user_id)]['amount'], 0.001);
         $this->assertSame('route', $rows('bus')[Qs::hash($b->user_id)]['pending']);
+
+        // The pupil's next-term bill lists the service by name, and the payment page shows it.
+        [$ny, $nt] = explode(':', $next);
+        Payment::create(['title' => 'Next fees', 'amount' => 300, 'my_class_id' => $a->my_class_id, 'year' => $ny, 'term' => $nt, 'ref_no' => 'T'.mt_rand(), 'student_category' => 'all']);
+        $a->update(['not_billed' => 0]);
+        $bill = Fees::nextTermBill($a->fresh());
+        $this->assertNotNull($bill);
+        $this->assertTrue(collect($bill['table'])->contains(function ($l) { return strpos($l['label'], 'Lunch · ') === 0 && abs($l['amount'] - 50) < 0.001; }));
+        $this->actingAs($admin)->get(route('payments.invoice', Qs::hash($a->user_id)))->assertOk()
+            ->assertInertia(function ($p) { $p->has('nextInvoice.table'); });
     }
 }

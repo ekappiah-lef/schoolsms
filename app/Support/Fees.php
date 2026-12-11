@@ -810,7 +810,8 @@ class Fees
         $owed = max(Money::r(self::termInvoice($sr->user_id)['total']), 0.0);
         $line = function ($label, $amount, $forward = false) { return ['label' => $label, 'amount' => $amount, 'paid' => 0.0, 'balance' => $amount] + ($forward ? ['forward' => true] : []); };
         $table = [$line('School fees · '.$n['label'], Money::r($n['school']))];
-        if ($n['services'] > 0) $table[] = $line('Services · '.$n['label'], Money::r($n['services']));
+        // Each service by name (feeding, bus, activities), as it will be billed.
+        foreach ($n['service_lines'] as [$label, $amount]) if ($amount > 0) $table[] = $line($label.' · '.$n['label'], Money::r($amount));
         if ($owed > 0) $table[] = $line('Still owed', $owed, true);
         $current = Money::r($n['school'] + $n['services']);
 
@@ -848,6 +849,7 @@ class Fees
         // Services and sales: unpaid up to this term are owed; next term's services are billed when it
         // starts, so they are what the student takes now at the prices in Fee setup (or already billed).
         $services = 0;
+        $serviceLines = [];
         $billedNextServices = false;
         foreach (OptionalFeeCharge::where('student_id', $sr->user_id)->get() as $c) {
             $k = $c->year.':'.self::chargeTerm($c);
@@ -855,16 +857,19 @@ class Fees
             if ($k <= $upTo) $owed += $due;
             elseif ($k === $nKey && !in_array($c->group, ['sales', 'direct'], true)) {
                 $services += $due;
+                $serviceLines[] = [$c->label, $due];
                 $billedNextServices = true;
             }
         }
         if (!$billedNextServices) {
-            $services = Money::r(collect(self::chargesFromSelection(self::plannedServices($sr, $nKey) ?? self::selectionFor($sr->user_id, $year), $sr->user_id))->sum('amount'));
+            $rows = self::chargesFromSelection(self::plannedServices($sr, $nKey) ?? self::selectionFor($sr->user_id, $year), $sr->user_id);
+            $services = Money::r(collect($rows)->sum('amount'));
+            $serviceLines = array_map(function ($r) { return [$r['label'], Money::r($r['amount'])]; }, $rows);
         }
 
         return [
             'label' => ['1st', '2nd', '3rd'][$nTerm - 1].' Term '.str_replace('-', ' – ', $nYear),
-            'set' => $set, 'school' => $school, 'services' => $services, 'owed' => $owed,
+            'set' => $set, 'school' => $school, 'services' => $services, 'service_lines' => $serviceLines, 'owed' => $owed,
             'total' => $school + $services + $owed,
         ];
     }

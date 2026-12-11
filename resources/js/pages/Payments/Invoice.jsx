@@ -11,7 +11,7 @@ import { Segmented } from '@/components/ui/tabs';
 import { FeeTotals, MomoPay, PaystackPrompt, OptionalFeesInvoice, PaymentHistory, SchoolFeesInvoice, TermInvoice } from '@/components/fees/fee-statement';
 
 /** A student's two invoices (school fees with breakdown, additional services) and payments. */
-export default function PaymentsInvoice({ student, year, years, statement, invoice, parentPhone, momoTest, urls }) {
+export default function PaymentsInvoice({ student, year, years, statement, invoice, nextInvoice, parentPhone, momoTest, urls }) {
     const [confirm, confirmDialog] = useConfirmAction();
     const reload = () => router.reload({ only: ['statement', 'invoice'], preserveScroll: true });
     const scope = year || 'all';
@@ -68,6 +68,7 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
 
             <div className="space-y-6">
                 <TermInvoice invoice={invoice} sendUrl={urls.sendInvoice} />
+                <TermInvoice invoice={nextInvoice} />
                 {urls.paystack ? (
                     <PaystackPrompt url={urls.paystack} maxAmount={invoice?.total ?? 0} defaultPhone={parentPhone} onPaid={reload} />
                 ) : (

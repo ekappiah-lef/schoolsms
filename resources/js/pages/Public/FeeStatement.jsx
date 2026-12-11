@@ -9,7 +9,7 @@ import { formatMoney } from '@/lib/utils';
  * Fees invoice for parents, opened from the email/SMS link: one short table (school fees, each
  * service, balance from earlier terms, total due), pay online and how to pay. No login required.
  */
-export default function FeeStatement({ school, student, session, invoice, momo, online, paid, instructions, generated }) {
+export default function FeeStatement({ school, student, session, invoice, nextInvoice, momo, online, paid, instructions, generated }) {
 
     return (
         <div className="min-h-screen bg-canvas px-4 py-8 print:bg-white print:p-0">
@@ -70,6 +70,12 @@ export default function FeeStatement({ school, student, session, invoice, momo, 
                         </section>
                     ) : (
                         <p className="p-6 text-sm text-fg-muted">No fees have been billed yet.</p>
+                    )}
+
+                    {nextInvoice && (
+                        <section className="border-t border-border p-6">
+                            <TermInvoice invoice={nextInvoice} />
+                        </section>
                     )}
 
                     <section className="border-t border-border p-6">

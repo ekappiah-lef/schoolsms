@@ -138,6 +138,8 @@ class PaymentController extends Controller
                 'years' => Pay::getYears($st_id)->merge(OptionalFeeCharge::where('student_id', $st_id)->pluck('year'))->filter()->unique()->sort()->reverse()->values(),
                 'statement' => Fees::statement((int) $st_id, $year, true),
                 'invoice' => Fees::termInvoice((int) $st_id),
+                // Next term's bill (school fees and services as they will be billed), once its fees are set.
+                'nextInvoice' => Fees::nextTermBill($sr),
                 'parentPhone' => optional($sr->my_parent)->phone,
                 'momoTest' => config('momo.driver') === 'fake',
                 'urls' => [
