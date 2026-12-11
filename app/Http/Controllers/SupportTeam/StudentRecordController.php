@@ -428,8 +428,14 @@ class StudentRecordController extends Controller
             }
 
             // Services set here start next term; this term's stay as billed (Assign services bills this term).
+            // Only when they were changed: saving the student's other details does not set next term's services.
             if ($req->has('services')) {
-                Fees::planServices($sr->fresh(), Qs::getCurrentSession(), (array) json_decode((string) $req->services, true));
+                $year = Qs::getCurrentSession();
+                $sel = (array) json_decode((string) $req->services, true);
+                $key = function (array $sel) use ($sr) {
+                    return collect(Fees::chargesFromSelection($sel, (int) $sr->user_id))->map(function ($r) { return $r['group'].':'.$r['fee_option_id'].':'.$r['bus_route_id'].':'.$r['bus_direction']; })->sort()->values()->all();
+                };
+                if ($key($sel) !== $key(Fees::nextServices($sr->fresh(), $year))) Fees::planServices($sr->fresh(), $year, $sel);
             }
             if ($discountChanged) {
                 \App\Support\ClearEnroll::studentChanged((int) $sr->user_id);
