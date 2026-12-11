@@ -83,7 +83,7 @@ class MarkApprovals
     {
         if (!self::on()) return false;
         $subject = Subject::find($subjectId, ['id', 'department_id', 'teacher_id', 'my_class_id']);
-        $teachesIt = $subject && self::teaches($subject, $sectionId);
+        $teachesIt = $subject && !School::has('heads_approve_own_marks') && self::teaches($subject, $sectionId);
         if (Qs::userIsTeamSA()) return true;
         if (Qs::userIsAcademicLead()) return !$teachesIt;   // an HOD's own marks go to the academic admin
         $dept = self::departmentFor($subject);

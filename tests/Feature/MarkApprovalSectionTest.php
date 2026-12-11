@@ -43,5 +43,9 @@ class MarkApprovalSectionTest extends TestCase
         Auth::login(User::find($head->id));
         $this->assertFalse(MarkApprovals::canReview($subject->id, $sections[0]));   // her own marks
         $this->assertTrue(MarkApprovals::canReview($subject->id, $sections[1]));    // another teacher's
+
+        // With heads_approve_own_marks she approves her own too.
+        \App\Support\SchoolConfig::set('features', ['hod_marks_approval', 'heads_approve_own_marks']);
+        $this->assertTrue(MarkApprovals::canReview($subject->id, $sections[0]));
     }
 }

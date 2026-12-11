@@ -31,6 +31,7 @@ return [
         'accountant_views_students' => 'The accountant sees All students and the student profiles (to find a student and open their payments), but cannot edit them.',
         'auto_send_receipts' => 'A receipt is emailed and sent by SMS to the parent as soon as a payment is recorded.',
         'hod_marks_approval' => 'Heads of department check and approve the marks of their subjects; approved marks are locked and reports wait for approval.',
+        'heads_approve_own_marks' => 'Heads of department and academic heads may also approve marks they entered themselves (as the subject teacher).',
     ],
 
     'assessment' => env('SCHOOL_ASSESSMENT') ?: 'standard',
