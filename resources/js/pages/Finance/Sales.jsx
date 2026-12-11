@@ -106,6 +106,7 @@ export default function Sales({
                             categories={categories}
                             urls={urls}
                             onSaved={reload}
+                            confirm={confirm}
                         />
                     </TabsContent>
                     <TabsContent value="sales">
@@ -552,7 +553,7 @@ function SellForm({ items, students, url, onDone }) {
 
 /* ------------------------------------------------------------------ */
 
-function ItemsTab({ items, categories, urls, onSaved }) {
+function ItemsTab({ items, categories, urls, onSaved, confirm }) {
     const [edit, setEdit] = useState(null); // null | {} (new) | item
     const [restock, setRestock] = useState(null);
     const { shown, pager } = usePaged(items, 10, "items");
@@ -649,6 +650,21 @@ function ItemsTab({ items, categories, urls, onSaved }) {
                                                     title="Edit"
                                                     onClick={() => setEdit(i)}
                                                 />
+                                                {i.deletable && (
+                                                    <RowIconButton
+                                                        icon={Trash2}
+                                                        title="Delete"
+                                                        tone="danger"
+                                                        onClick={() =>
+                                                            confirm({
+                                                                title: `Delete ${i.name}?`,
+                                                                confirmLabel: "Delete",
+                                                                method: "delete",
+                                                                url: urls.item.replace(":id", i.id),
+                                                            })
+                                                        }
+                                                    />
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -872,7 +888,7 @@ function RestockDialog({ item, url, onClose, onSaved }) {
                             setD({ ...d, record_expense: v === true })
                         }
                     />
-                    Record the cost as an expense (Inventory purchases)
+                    Record the cost as an expense (Trading purchases)
                     {d.qty && d.unit_cost ? (
                         <span className="tabular text-fg-muted">
                             · {formatMoney(Number(d.qty) * Number(d.unit_cost))}

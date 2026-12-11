@@ -139,6 +139,7 @@ class Navigation
                 self::item('Income & expenses', 'receipt', 'finance.transactions', ['finance.transactions', 'finance.transactions.edit']),
                 self::group('Reports', 'scroll-text', [
                     self::item('Ledger', null, 'finance.ledger'),
+                    self::item('Trading', null, 'finance.trading'),
                     self::item('Fee breakdown', null, 'finance.fee_breakdown'),
                     Qs::userIsSuperAdmin() ? self::item('Trial balance', null, 'finance.trial_balance') : null,
                     self::item('Audit trail', null, 'finance.audit'),

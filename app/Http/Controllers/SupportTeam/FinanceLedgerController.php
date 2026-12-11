@@ -29,6 +29,18 @@ class FinanceLedgerController extends Controller
         ]);
     }
 
+    /** Trading: uniforms, books and other stock bought and sold to students. */
+    public function trading(Request $req)
+    {
+        $sel = TermSelection::fromRequest($req);
+
+        return Inertia::render('Finance/Trading', [
+            'selection' => $sel->toArray(),
+            'trading' => FinanceSummary::trading($sel),
+            'urls' => ['self' => route('finance.trading'), 'ledger' => route('finance.ledger'), 'sales' => route('finance.sales')],
+        ]);
+    }
+
     public function index(Request $req)
     {
         $sel = TermSelection::fromRequest($req);

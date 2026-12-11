@@ -219,6 +219,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('finance', 'FinanceDashboardController@index')->name('finance.dashboard');
         Route::get('finance/ledger', 'FinanceLedgerController@index')->name('finance.ledger');
         Route::get('finance/trial-balance', 'FinanceLedgerController@trialBalance')->name('finance.trial_balance');
+        Route::get('finance/trading', 'FinanceLedgerController@trading')->name('finance.trading');
         Route::get('finance/payment-mode', 'FinanceDashboardController@paymentMode')->name('finance.payment_mode');
         Route::get('finance/fee-students', 'FinanceDashboardController@feeStudents')->name('finance.fee_students');
         Route::get('finance/audit-trail', 'FinanceAuditController@index')->name('finance.audit');
@@ -227,6 +228,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('finance/sales', 'SalesController@index')->name('finance.sales');
         Route::post('finance/sales/items', 'SalesController@storeItem')->name('finance.sales.items.store');
         Route::put('finance/sales/items/{item}', 'SalesController@updateItem')->name('finance.sales.items.update');
+        Route::delete('finance/sales/items/{item}', 'SalesController@destroyItem')->name('finance.sales.items.destroy');
         Route::post('finance/sales/items/{item}/restock', 'SalesController@restock')->name('finance.sales.items.restock');
         Route::post('finance/sales/sell', 'SalesController@sell')->name('finance.sales.sell');
         Route::delete('finance/sales/return/{id}', 'SalesController@returnSale')->name('finance.sales.return');

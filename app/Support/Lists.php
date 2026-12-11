@@ -12,7 +12,7 @@ class Lists
 {
     /** group => [label, [key => label]] */
     const GROUPS = [
-        'finance' => ['Finance', ['fee_items' => 'Fee breakdown items', 'income_categories' => 'Income categories', 'expense_categories' => 'Expense categories', 'payment_methods' => 'Payment methods', 'inventory_categories' => 'Sales item categories']],
+        'finance' => ['Finance', ['fee_items' => 'Fee breakdown items', 'trading_items' => 'Fee items sold as trading', 'income_categories' => 'Income categories', 'expense_categories' => 'Expense categories', 'payment_methods' => 'Payment methods', 'inventory_categories' => 'Sales item categories']],
         'timetable' => ['Timetables', ['break_names' => 'Breaks and activities']],
         'staff' => ['Staff', ['job_titles' => 'Job titles']],
     ];
@@ -20,7 +20,8 @@ class Lists
     const DEFAULTS = [
         'fee_items' => ['Tuition', 'Medicals', 'Maintenance', 'P.T.A', 'Toiletries', 'Uniform', 'ID card', 'Admission form', 'Books'],
         'income_categories' => ['Capital injection', 'Donation', 'Grant', 'Uniform & book sales', 'Other income'],
-        'expense_categories' => ['Salaries', 'Utilities', 'Rent', 'Food supplies', 'Transport & fuel', 'Maintenance & repairs', 'Stationery', 'Bank charges', 'Other expense'],
+        'trading_items' => ['Uniform Package', 'Uniform', 'Books and Stationery', 'Uniforms & Store Items'],
+        'expense_categories' => ['Salaries', 'Utilities', 'Rent', 'Food supplies', 'Transport & fuel', 'Maintenance & repairs', 'Stationery', 'Bank charges', 'Trading purchases', 'Other expense'],
         'payment_methods' => ['Cash', 'Mobile payment', 'Bank transfer', 'Cheque', 'Other'],
         'break_names' => ['Break', 'First break', 'Second break', 'Lunch', 'Registration', 'Assembly', 'Worship', 'Sports', 'Club activities'],
         'inventory_categories' => ['Uniform', 'Books & stationery', 'Accessories', 'Other'],
