@@ -49,7 +49,12 @@ class FeeSetupChangesTest extends TestCase
         $admin = User::where('user_type', 'super_admin')->first();
         $option = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Lunch', 'amount' => 50, 'active' => true]);
         $students = StudentRecord::where('grad', 0)->limit(2)->get();
+        // The school year of today's date (a fresh database is seeded with an old year).
+        [$y] = \App\Support\FinancePeriod::termOf(now());
+        DB::table('settings')->where('type', 'current_session')->update(['description' => $y.'-'.($y + 1)]);
+        \Illuminate\Support\Facades\Cache::flush();
         $year = Qs::getCurrentSession();
+        $this->assertSame($y.'-'.($y + 1), $year);
         $before = DB::table('optional_fee_charges')->count();
 
         $this->actingAs($admin)->postJson(route('finance.services.add', 'feeding'), [

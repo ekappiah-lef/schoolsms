@@ -331,7 +331,7 @@ class FinanceSummary
         $cache[$k] = null;
         if (!$p->my_class_id || $p->student_category === 'new') return null;
         $new = \App\Models\Payment::with('items')->where(['year' => $p->year, 'my_class_id' => $p->my_class_id, 'student_category' => 'new'])
-            ->where(function ($q) use ($p) { $q->where('term', $p->term)->orWhereNull('term'); })->first();
+            ->where(function ($q) use ($p) { $q->where('term', $p->term)->orWhereNull('term'); })->orderByDesc('id')->first();
         if (!$new) return null;
         $have = $p->items->map(function ($i) { return self::itemKey($i->name); })->all();
         $extra = $new->items->filter(function ($i) use ($have) { return !in_array(self::itemKey($i->name), $have, true); })->values();
