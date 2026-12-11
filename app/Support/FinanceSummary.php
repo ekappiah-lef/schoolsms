@@ -295,119 +295,6 @@ class FinanceSummary
 
     const OTHER_CHARGES = 'Adjustments on individual bills';
 
-    /* ---------------------------------------------------------------- trading */
-
-    /** Uniforms, books and other stock bought to sell to students: purchases, shop sales and those items on bills. */
-    const TRADING = 'Trading';
-    const TRADING_PURCHASES = 'Trading purchases';
-
-    /** Expense categories that are stock bought to sell ("Inventory purchases" is the earlier name). */
-    public static function tradingPurchaseCategories(): array
-    {
-        return [self::TRADING_PURCHASES, 'Inventory purchases'];
-    }
-
-    /** Item keys (itemKey) of the fee items sold as trading (list "Fee items sold as trading"). */
-    public static function tradingKeys(): array
-    {
-        return array_values(array_unique(array_map([self::class, 'itemKey'], \App\Support\Lists::get('trading_items'))));
-    }
-
-    /** Part of each payment on this bill that is for trading items: their amount after discount / the bill after discount. */
-    public static function tradingShare(\App\Models\PaymentRecord $pr, ?array $keys = null): float
-    {
-        $keys = $keys ?? self::tradingKeys();
-        if (!$keys || !$pr->payment) return 0.0;
-        [$items, $discount] = self::billItems($pr);
-        $net = 0.0; $trading = 0.0;
-        foreach (self::splitBill($items, $discount, 0) as [$name, $amt]) {
-            $net += $amt;
-            if (in_array(self::itemKey($name), $keys, true)) $trading += $amt;
-        }
-
-        return $net > 0 ? $trading / $net : 0.0;
-    }
-
-    /** tradingShare for many bills: [payment_record id => share]. */
-    public static function tradingShares(array $prIds): array
-    {
-        $keys = self::tradingKeys();
-        $out = [];
-        if (!$keys) return $out;
-        foreach (array_chunk(array_values(array_unique($prIds)), 500) as $chunk) {
-            foreach (\App\Models\PaymentRecord::with('payment.items')->whereIn('id', $chunk)->get() as $pr) {
-                $out[$pr->id] = self::tradingShare($pr, $keys);
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * Trading for the chosen terms: sales (shop, and uniforms and books on bills), purchases and the result,
-     * billed and received; and each shop item: sold, bought, in stock and its value at the last cost.
-     */
-    public static function trading(TermSelection $sel): array
-    {
-        $keys = self::tradingKeys();
-        // Shop sales made in the terms.
-        $shop = $sel->apply(DB::table('optional_fee_charges')->where('group', 'sales'), 'created_at')->get(['inventory_item_id', 'qty', 'amount']);
-        $shopPaid = (float) $sel->apply(DB::table('optional_fee_receipts as r')->join('optional_fee_charges as c', 'c.id', '=', 'r.charge_id')->where('c.group', 'sales'), 'r.paid_on')->sum('r.amt_paid');
-        // Uniforms and books on the bills of the terms, and the payments received in the terms for them.
-        $billed = 0.0;
-        foreach ($sel->periods() as $session => $terms) {
-            $records = \App\Models\PaymentRecord::where('year', $session)->with('payment.items')
-                ->whereHas('payment', function ($q) use ($terms) { $q->whereIn('term', $terms); })->get();
-            foreach ($records as $pr) {
-                [$items, $discount] = self::billItems($pr);
-                foreach (self::splitBill($items, $discount, 0) as [$name, $amt]) {
-                    if (in_array(self::itemKey($name), $keys, true)) $billed += $amt;
-                }
-            }
-        }
-        $receipts = $sel->apply(DB::table('receipts'), 'paid_on')->get(['pr_id', 'amt_paid']);
-        $shares = self::tradingShares($receipts->pluck('pr_id')->all());
-        $billPaid = $receipts->sum(function ($r) use ($shares) { return self::tradingPart((float) $r->amt_paid, $shares[$r->pr_id] ?? 0.0); });
-        $purchases = (float) $sel->apply(DB::table('finance_transactions')->where('type', 'expense')->whereIn('category', self::tradingPurchaseCategories()), 'date', true)->sum('amount');
-
-        $lines = [
-            ['name' => 'Sales: shop', 'billed' => Money::r($shop->sum('amount')), 'received' => Money::r($shopPaid)],
-            ['name' => 'Sales: uniforms and books on bills', 'billed' => Money::r($billed), 'received' => Money::r($billPaid)],
-        ];
-        $sales = ['billed' => Money::r(array_sum(array_column($lines, 'billed'))), 'received' => Money::r(array_sum(array_column($lines, 'received')))];
-
-        // Shop items.
-        $sold = $shop->groupBy('inventory_item_id');
-        $bought = $sel->apply(DB::table('stock_movements')->where('type', 'restock'), 'date', true)->get(['item_id', 'qty', 'unit_cost'])->groupBy('item_id');
-        $lastCost = DB::table('stock_movements')->where('type', 'restock')->whereNotNull('unit_cost')->orderBy('date')->orderBy('id')->pluck('unit_cost', 'item_id');
-        $items = DB::table('inventory_items')->orderBy('category')->orderBy('name')->get()->map(function ($i) use ($sold, $bought, $lastCost) {
-            $s = $sold[$i->id] ?? collect();
-            $b = $bought[$i->id] ?? collect();
-            $cost = isset($lastCost[$i->id]) ? Money::r($lastCost[$i->id]) : null;
-            return [
-                'name' => $i->name, 'category' => $i->category, 'price' => Money::r($i->price),
-                'sold' => (int) $s->sum('qty'), 'sales' => Money::r($s->sum('amount')),
-                'bought' => (int) $b->sum('qty'), 'cost' => Money::r($b->sum(function ($m) { return (float) $m->unit_cost * (int) $m->qty; })),
-                'stock' => (int) $i->stock, 'unit_cost' => $cost, 'value' => $cost !== null ? Money::r($cost * max((int) $i->stock, 0)) : null,
-            ];
-        })->values();
-
-        return [
-            'lines' => $lines,
-            'sales' => $sales,
-            'purchases' => Money::r($purchases),
-            'result' => ['billed' => Money::r($sales['billed'] - $purchases), 'received' => Money::r($sales['received'] - $purchases)],
-            'items' => $items,
-            'stock_value' => Money::r($items->sum('value')),
-        ];
-    }
-
-    /** The trading part of a school-fee payment. */
-    public static function tradingPart(float $paid, float $share): float
-    {
-        return $share > 0 ? min(Money::r($paid * $share), Money::r($paid)) : 0.0;
-    }
-
     /**
      * One student's bill as items that add up to that bill (its own amount, not the fee's): the fee's items at
      * their amounts, anything more on the bill as "Other charges on the bill", anything less taken off like a
@@ -729,20 +616,13 @@ class FinanceSummary
         foreach ($accounts as $m => $t) $line('Money accounts', $m, $t, 'debit');
         $expenses = $sel->apply(DB::table('finance_transactions')->where('type', 'expense'), 'date', true)->groupBy('category')
             ->select('category', DB::raw('sum(amount) as t'))->orderBy('category')->pluck('t', 'category');
-        $trading = self::tradingPurchaseCategories();
-        foreach ($expenses as $c => $t) if (!in_array($c, $trading, true)) $line('Expenses', $c, (float) $t, 'debit');
-        $line(self::TRADING, 'Purchases', (float) $expenses->only($trading)->sum(), 'debit');
+        foreach ($expenses as $c => $t) $line('Expenses', $c, (float) $t, 'debit');
 
         $line('Brought forward', 'Balance brought forward', array_sum($opening), 'credit');
-        $receipts = $sel->apply(DB::table('receipts'), 'paid_on')->get(['pr_id', 'amt_paid']);
-        $shares = self::tradingShares($receipts->pluck('pr_id')->all());
-        $onBills = Money::r($receipts->sum(function ($r) use ($shares) { return self::tradingPart((float) $r->amt_paid, $shares[$r->pr_id] ?? 0.0); }));
+        $line('Income', 'School fees', (float) $sfW->sum(), 'credit');
         $groups = $sel->apply(DB::table('optional_fee_receipts as r')->join('optional_fee_charges as c', 'c.id', '=', 'r.charge_id'), 'r.paid_on')
             ->groupBy('c.group')->select('c.group', DB::raw('sum(r.amt_paid) as t'))->pluck('t', 'group');
-        $line(self::TRADING, 'Sales: shop', (float) ($groups['sales'] ?? 0), 'credit');
-        $line(self::TRADING, 'Sales: uniforms and books on bills', $onBills, 'credit');
-        $line('Income', 'School fees', Money::r((float) $sfW->sum() - $onBills), 'credit');
-        foreach (OptionalFeeCharge::GROUPS as $g => $label) if ($g !== 'sales') $line('Income', $label, (float) ($groups[$g] ?? 0), 'credit');
+        foreach (OptionalFeeCharge::GROUPS as $g => $label) $line('Income', $label, (float) ($groups[$g] ?? 0), 'credit');
         $other = $sel->apply(DB::table('finance_transactions')->where('type', 'income'), 'date', true)->groupBy('category')
             ->select('category', DB::raw('sum(amount) as t'))->orderBy('category')->pluck('t', 'category');
         foreach ($other as $c => $t) $line('Other income', $c, (float) $t, 'credit');
@@ -775,24 +655,15 @@ class FinanceSummary
             ->join('users as u', 'u.id', '=', 'pr.student_id')
             ->leftJoin('student_records as sr', 'sr.user_id', '=', 'pr.student_id')
             ->leftJoin('my_classes as c', 'c.id', '=', 'sr.my_class_id'), 'r.paid_on')
-            ->select('r.id', 'r.pr_id', 'r.paid_on', 'r.created_at', 'r.amt_paid', 'r.balance', 'r.method', 'p.title', 'p.year', 'u.id as student_id', 'u.name', 'c.name as class_name')->get();
-        $shares = self::tradingShares($school->pluck('pr_id')->all());
-        $school = $school
-            ->flatMap(function ($r) use ($shares) {
-                $row = [
+            ->select('r.id', 'r.paid_on', 'r.created_at', 'r.amt_paid', 'r.balance', 'r.method', 'p.title', 'p.year', 'u.id as student_id', 'u.name', 'c.name as class_name')->get()
+            ->map(function ($r) {
+                return [
                     'key' => 's'.$r->id, 'at' => $r->paid_on.' 12:00:00', 'entered' => (string) $r->created_at, 'dir' => 'in', 'source' => 'School fees', 'category' => $r->title.' · '.$r->year,
                     'party' => $r->name, 'detail' => trim(implode(' · ', array_filter([$r->class_name, $r->method, 'balance left '.Money::fmt($r->balance)]))),
                     'ref' => 'SF-'.str_pad($r->id, 6, '0', STR_PAD_LEFT), 'amount' => \App\Support\Money::r($r->amt_paid),
                     'url' => route('receipts.show', ['school', \App\Helpers\Qs::hash($r->id)]),
                     'party_url' => route('payments.invoice', \App\Helpers\Qs::hash($r->student_id)),
                 ];
-                // The uniforms and books on the bill: their share of the payment is trading.
-                $t = self::tradingPart((float) $r->amt_paid, $shares[$r->pr_id] ?? 0.0);
-                if ($t <= 0) return [$row];
-                $trade = ['key' => 's'.$r->id.'t', 'source' => self::TRADING, 'category' => 'Uniforms and books on bill · '.$r->title.' · '.$r->year, 'amount' => $t] + $row;
-                $rest = Money::r($row['amount'] - $t);
-
-                return $rest > 0 ? [array_merge($row, ['amount' => $rest]), $trade] : [$trade];
             });
 
         $optional = $sel->apply(DB::table('optional_fee_receipts as r')
@@ -804,8 +675,7 @@ class FinanceSummary
             ->map(function ($r) {
                 return [
                     'key' => 'o'.$r->id, 'at' => $r->paid_on.' 12:00:00', 'entered' => (string) $r->created_at, 'dir' => 'in',
-                    'source' => $r->group === 'sales' ? self::TRADING : (OptionalFeeCharge::GROUPS[$r->group] ?? ucfirst($r->group)),
-                    'category' => ($r->group === 'sales' ? 'Shop sale · ' : '').$r->label.' · '.$r->year,
+                    'source' => OptionalFeeCharge::GROUPS[$r->group] ?? ucfirst($r->group), 'category' => $r->label.' · '.$r->year,
                     'party' => $r->name, 'detail' => trim(implode(' · ', array_filter([$r->class_name, $r->method, 'balance left '.Money::fmt($r->balance)]))),
                     'ref' => 'OF-'.str_pad($r->id, 6, '0', STR_PAD_LEFT), 'amount' => \App\Support\Money::r($r->amt_paid),
                     'url' => route('receipts.show', ['optional', \App\Helpers\Qs::hash($r->id)]),
@@ -818,7 +688,7 @@ class FinanceSummary
             ->map(function ($t) {
                 return [
                     'key' => 't'.$t->id, 'at' => $t->date.' 12:00:00', 'dir' => $t->type === 'income' ? 'in' : 'out',
-                    'source' => $t->type === 'income' ? 'Other income' : (in_array($t->category, self::tradingPurchaseCategories(), true) ? self::TRADING : 'Expense'), 'category' => $t->category,
+                    'source' => $t->type === 'income' ? 'Other income' : 'Expense', 'category' => $t->category,
                     'party' => $t->description ?: '—', 'detail' => trim(implode(' · ', array_filter([$t->method, $t->recorder ? 'recorded by '.$t->recorder : null]))),
                     'ref' => $t->reference ?: 'TX-'.str_pad($t->id, 5, '0', STR_PAD_LEFT), 'amount' => \App\Support\Money::r($t->amount),
                     'url' => route('finance.transactions.edit', \App\Helpers\Qs::hash($t->id)), 'party_url' => null,

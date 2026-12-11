@@ -59,8 +59,6 @@ class SalesController extends Controller
                     'id' => $i->id, 'name' => $i->name, 'category' => $i->category, 'price' => Money::r($i->price),
                     'stock' => (int) $i->stock, 'reorder_level' => (int) $i->reorder_level, 'active' => $i->active,
                     'sold' => (int) ($soldThisYear[$i->id] ?? 0),
-                    // Only an item never sold or restocked can be deleted.
-                    'deletable' => !$i->movements()->exists() && !OptionalFeeCharge::where('inventory_item_id', $i->id)->exists(),
                 ];
             })->values(),
             'students' => $students->map(function ($s) use ($byParent, $graduates) {
@@ -116,18 +114,6 @@ class SalesController extends Controller
         return Qs::jsonUpdateOk();
     }
 
-    /** Delete an item that was never sold or restocked (items with records are made inactive instead). */
-    public function destroyItem($item)
-    {
-        $item = InventoryItem::findOrFail($item);
-        if ($item->movements()->exists() || OptionalFeeCharge::where('inventory_item_id', $item->id)->exists()) {
-            return back()->with('flash_danger', $item->name.' has sales or stock records, so it cannot be deleted. Untick Active instead.');
-        }
-        $item->delete();
-
-        return back()->with('flash_success', $item->name.' deleted.');
-    }
-
     /** Add stock; the cost can be recorded as an expense so it shows in the ledger. */
     public function restock(Request $req, $item)
     {
@@ -145,8 +131,7 @@ class SalesController extends Controller
             StockMovement::create(['item_id' => $item->id, 'qty' => (int) $d['qty'], 'type' => 'restock', 'unit_cost' => $d['unit_cost'] ?? null,
                 'note' => $d['note'] ?? null, 'user_id' => Auth::id(), 'date' => $d['date']]);
             if ($req->boolean('record_expense') && !empty($d['unit_cost'])) {
-                \App\Support\Lists::add('expense_categories', \App\Support\FinanceSummary::TRADING_PURCHASES);
-                FinanceTransaction::create(['type' => 'expense', 'category' => \App\Support\FinanceSummary::TRADING_PURCHASES, 'amount' => Money::r($d['unit_cost'] * (int) $d['qty']),
+                FinanceTransaction::create(['type' => 'expense', 'category' => 'Inventory purchases', 'amount' => Money::r($d['unit_cost'] * (int) $d['qty']),
                     'date' => $d['date'], 'method' => 'Cash', 'description' => 'Restock: '.$item->name.' × '.$d['qty'], 'recorded_by' => Auth::id()]);
             }
         });
