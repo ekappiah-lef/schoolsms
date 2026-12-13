@@ -649,6 +649,7 @@ class MarkController extends Controller
         }
         $d = Qs::userIsAcademicLead() ? $req->only(['t_comment', 'p_comment', 'conduct', 'interests']) : $req->only(['t_comment', 'conduct', 'interests']);
         foreach (['conduct', 'interests'] as $k) if (array_key_exists($k, $d)) $d[$k] = mb_substr(trim((string) $d[$k]), 0, 120) ?: null;
+        foreach (['t_comment', 'p_comment'] as $k) if (array_key_exists($k, $d)) $d[$k] = mb_substr(trim((string) $d[$k]), 0, 255) ?: null;
         if ($req->has('assessments')) {
             // Only the written assessments in the design of the student's class type, each up to 1000 characters.
             $exr = \App\Models\ExamRecord::find($exr_id);

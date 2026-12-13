@@ -115,11 +115,11 @@ class ReportRemarksController extends Controller
 
         $who = ['exam_id' => (int) $exam, 'student_id' => $sr->user_id, 'year' => $year];
         $r = ExamRecord::where($who)->orderByDesc('id')->first() ?: ExamRecord::create($who + ['my_class_id' => $sr->my_class_id, 'section_id' => $sr->section_id]);
-        $d = ['t_comment' => trim((string) $req->input('t_comment')) ?: null];
+        $d = ['t_comment' => mb_substr(trim((string) $req->input('t_comment')), 0, 255) ?: null];
         if ($statements) $d['benchmarks'] = json_encode($keep($statements, (array) json_decode((string) $req->input('remarks'), true), 60));
         if ($assess) $d['assessments'] = json_encode($keep($assess, (array) json_decode((string) $req->input('assessments'), true), 1000));
         foreach (array_keys($fields) as $k) $d[$k] = mb_substr(trim((string) $req->input($k)), 0, 120) ?: null;
-        if (Qs::userIsAcademicLead() && $req->has('p_comment')) $d['p_comment'] = trim((string) $req->input('p_comment')) ?: null;
+        if (Qs::userIsAcademicLead() && $req->has('p_comment')) $d['p_comment'] = mb_substr(trim((string) $req->input('p_comment')), 0, 255) ?: null;
         $r->update($d);
 
         return Qs::json('Saved for '.optional($sr->user)->name.'.');

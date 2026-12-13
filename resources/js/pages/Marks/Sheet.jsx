@@ -184,11 +184,11 @@ function Comments({ ex, canHead, extraFields = {}, assessmentNames = [], choices
                 </Field>
             ))}
             <Field label="Teacher’s comment">
-                <ChoiceInput multiline value={d.t_comment} groups={choices.remarks} onChange={(v) => setD((x) => ({ ...x, t_comment: v }))} />
+                <ChoiceInput multiline maxLength={255} value={d.t_comment} groups={choices.remarks} onChange={(v) => setD((x) => ({ ...x, t_comment: v }))} />
             </Field>
             {canHead && (
                 <Field label="Head teacher’s comment">
-                    <ChoiceInput multiline value={d.p_comment} groups={choices.remarks} onChange={(v) => setD((x) => ({ ...x, p_comment: v }))} />
+                    <ChoiceInput multiline maxLength={255} value={d.p_comment} groups={choices.remarks} onChange={(v) => setD((x) => ({ ...x, p_comment: v }))} />
                 </Field>
             )}
             <div className="flex justify-end">

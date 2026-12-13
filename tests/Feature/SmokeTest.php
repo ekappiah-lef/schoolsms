@@ -504,6 +504,17 @@ class SmokeTest extends TestCase
             $j = $this->actingAs($admin)->getJson(route('marks.remarks.form', [$exam->id, \App\Helpers\Qs::hash($sr->user_id)]))->assertOk()->json('choices');
             $this->assertSame(['A disciplined student.'], $j['conduct'][0]['items']);
             $this->assertSame([['label' => 'A', 'items' => ['Well done.']]], $j['remarks']);
+
+            // Their own words are kept on this pupil's report and never join the lists.
+            $own = ['t_comment' => str_repeat('a', 300), 'p_comment' => 'Written by the head.', 'conduct' => 'Calm and kind.', 'interests' => 'Chess'];
+            $tpl = \App\Support\ReportTemplate::for((int) $type);
+            $tpl['comments']['conduct'] = $tpl['comments']['interests'] = true;
+            \App\Support\ReportTemplate::save((int) $type, $tpl);
+            $lists = \Illuminate\Support\Facades\DB::table('report_templates')->orderBy('id')->pluck('settings')->all();
+            $this->actingAs($admin)->putJson(route('marks.remarks.save', [$exam->id, \App\Helpers\Qs::hash($sr->user_id)]), $own)->assertJson(['ok' => true]);
+            $r = \App\Models\ExamRecord::where(['exam_id' => $exam->id, 'student_id' => $sr->user_id])->orderByDesc('id')->first();
+            $this->assertSame([str_repeat('a', 255), 'Written by the head.', 'Calm and kind.', 'Chess'], [$r->t_comment, $r->p_comment, $r->conduct, $r->interests]);
+            $this->assertSame($lists, \Illuminate\Support\Facades\DB::table('report_templates')->orderBy('id')->pluck('settings')->all());
         } finally {
             \Illuminate\Support\Facades\DB::rollBack();
             \App\Support\SchoolConfig::set('features', $before);

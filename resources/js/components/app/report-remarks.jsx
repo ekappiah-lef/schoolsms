@@ -146,12 +146,12 @@ export function ReportRemarks({ url, onSaved, next, onReturn = null }) {
                                 </Field>
                             ))}
                             <Field label="Teacher’s remarks">
-                                <ChoiceInput multiline value={d.t_comment} groups={f.choices?.remarks} onChange={(v) => setD((x) => ({ ...x, t_comment: v }))} />
+                                <ChoiceInput multiline maxLength={255} value={d.t_comment} groups={f.choices?.remarks} onChange={(v) => setD((x) => ({ ...x, t_comment: v }))} />
                             </Field>
                         </div>
                     </fieldset>
                     <Field label="Headteacher’s remarks">
-                        <ChoiceInput multiline value={d.p_comment} disabled={!head} groups={f.choices?.remarks} onChange={(v) => setD((x) => ({ ...x, p_comment: v }))} />
+                        <ChoiceInput multiline maxLength={255} value={d.p_comment} disabled={!head} groups={f.choices?.remarks} onChange={(v) => setD((x) => ({ ...x, p_comment: v }))} />
                     </Field>
                 </div>
             </div>
