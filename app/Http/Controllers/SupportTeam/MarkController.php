@@ -289,8 +289,8 @@ class MarkController extends Controller
             return Qs::json('There is no result for this exam yet.', false);
         }
         $exr = $this->exam->latestRecord($student_id, $exam_id, $year);
-        if ($waiting = \App\Support\MarkApprovals::unapproved($exam_id, $exr->my_class_id, $exr->section_id, $year)) {
-            return Qs::json('Not sent: the HOD has not approved the marks for '.implode(', ', $waiting).' yet.', false);
+        if (\App\Support\MarkApprovals::unapproved($exam_id, $exr->my_class_id, $exr->section_id, $year)) {
+            return Qs::json('Not sent: the HOD has not approved the marks of this class yet.', false);
         }
         if ($owed = $this->owedBeforeReport((int) $student_id)) {
             return Qs::json('Not sent: '.$sr->user->name.' still owes GHS '.\App\Support\Money::fmt($owed).'. The report can be sent once fees are paid; the bill can be sent now.', false);
@@ -307,8 +307,8 @@ class MarkController extends Controller
         if (TeacherScope::applies() && !in_array((int) $section_id, TeacherScope::ownSectionIds(), true)) {
             return Qs::json('You can only send reports for your own class.', false);
         }
-        if ($waiting = \App\Support\MarkApprovals::unapproved($exam_id, $class_id, $section_id, $this->year)) {
-            return Qs::json('Not sent: the HOD has not approved the marks for '.implode(', ', $waiting).' yet.', false);
+        if (\App\Support\MarkApprovals::unapproved($exam_id, $class_id, $section_id, $this->year)) {
+            return Qs::json('Not sent: the HOD has not approved the marks of this class yet.', false);
         }
         $records = $this->exam->getRecord(['exam_id' => $exam_id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'year' => $this->year])
             ->whereNotIn('student_id', \App\Support\Positions::movedOn((int) $exam_id, (int) $class_id, (int) $section_id, $this->year));
@@ -334,8 +334,8 @@ class MarkController extends Controller
     }
 
     /**
-     * Every report card for an exam to the parents (vacation day): held while the pupil owes fees or a subject's
-     * marks in their class are not approved. Returns the counts.
+     * Every report card for an exam to the parents (vacation day): held while the pupil owes fees or the
+     * marks of their class are not approved. Returns the counts.
      */
     public function sendTermReports(int $examId, string $year): array
     {
@@ -428,6 +428,9 @@ class MarkController extends Controller
             $exam = $m->exam;
             $tex = 'tex'.$exam->term;
             $marks = $d['marks']->load('user.student_record')->sortBy('user.name')->values();
+            $locked = \App\Support\MarkApprovals::lock($exam_id, $class_id, $section_id, $subject_id, $this->year);
+            $sheet = \App\Support\MarkApprovals::on() ? \App\Support\MarkApprovals::classSheet($exam_id, $class_id, $section_id, $this->year) : null;
+            $notes = $sheet && $sheet->status === \App\Support\MarkApprovals::RETURNED ? (array) $sheet->returned : [];
 
             // Grade bands for this class type, falling back to the general bands (as MarkRepo::getGrade does).
             $grades = \App\Models\Grade::where('class_type_id', $ct->id)->get();
@@ -446,9 +449,11 @@ class MarkController extends Controller
                 ],
                 'grades' => $grades->map(function ($g) { return ['name' => $g->name, 'from' => (int) $g->mark_from, 'to' => (int) $g->mark_to, 'remark' => $g->remark]; })->values(),
                 'generalGrades' => $general->map(function ($g) { return ['name' => $g->name, 'from' => (int) $g->mark_from, 'to' => (int) $g->mark_to, 'remark' => $g->remark]; })->values(),
-                'rows' => $marks->map(function ($mk) use ($tex) {
+                'rows' => $marks->map(function ($mk) use ($tex, $locked, $notes) {
                     return [
                         'id' => $mk->id,
+                        'locked' => $locked($mk),
+                        'returned' => $notes[$mk->student_id] ?? null,
                         'name' => optional($mk->user)->name,
                         'photo' => optional($mk->user)->photo,
                         'adm_no' => optional(optional($mk->user)->student_record)->adm_no,
@@ -460,14 +465,14 @@ class MarkController extends Controller
                 }),
                 'scheme' => \App\Support\Assessment::forPage(),
                 // HOD approval (switch hod_marks_approval): submitted or approved marks are locked.
-                'approval' => \App\Support\MarkApprovals::forPage($exam_id, $class_id, $section_id, $subject_id, $this->year, $canMark),
-                'canEdit' => $canMark && !\App\Support\MarkApprovals::locked(\App\Support\MarkApprovals::sheet($exam_id, $class_id, $section_id, $subject_id, $this->year)),
+                'approval' => \App\Support\MarkApprovals::forPage($exam_id, $class_id, $section_id, $subject_id, $this->year),
+                'canEdit' => $canMark && $marks->contains(function ($m) use ($locked) { return !$locked($m); }),
                 'urls' => array_merge($this->selectorProps(collect(), null)['urls'], [
                     'update' => route('marks.update', [$exam_id, $class_id, $section_id, $subject_id]),
-                    'approval' => \App\Support\MarkApprovals::on() ? route('marks.approval', [$exam_id, $class_id, $section_id, $subject_id]) : null,
+                    'approval' => \App\Support\MarkApprovals::on() ? route('marks.approval', [$exam_id, $class_id, $section_id]) : null,
                     'register' => route('marks.register', [$exam_id, $class_id, $section_id, $subject_id]),
                     'history' => route('marks.history', [$exam_id, $class_id, $section_id, $subject_id]),
-                    'tabulation' => Qs::userIsAcademicLead() ? route('marks.tabulation', [$exam_id, $class_id, $section_id]) : null,
+                    'tabulation' => Qs::userIsAcademicLead() || (\App\Support\MarkApprovals::on() && in_array((int) $section_id, TeacherScope::viewSectionIds(), true)) ? route('marks.tabulation', [$exam_id, $class_id, $section_id]) : null,
                 ]),
             ]);
         }, 'pages.support_team.marks.manage', $d);
@@ -501,15 +506,16 @@ class MarkController extends Controller
         if (!TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id)) {
             return Qs::json('You can only enter marks for your own class, or for the subjects you teach.', false);
         }
-        if (\App\Support\MarkApprovals::locked(\App\Support\MarkApprovals::sheet($exam_id, $class_id, $section_id, $subject_id, $this->year))) {
-            return Qs::json('These marks are with the HOD (submitted or approved), so they cannot be changed. Ask the HOD to return them for correction.', false);
-        }
         $p = ['exam_id' => $exam_id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'subject_id' => $subject_id, 'year' => $this->year];
 
         $d = $d3 = $all_st_ids = [];
 
         $exam = $this->exam->find($exam_id);
         $marks = $this->exam->getMark($p);
+        $locked = \App\Support\MarkApprovals::lock($exam_id, $class_id, $section_id, $subject_id, $this->year);
+        if ($marks->count() && $marks->every(function ($m) use ($locked) { return $locked($m); })) {
+            return Qs::json('These marks are with the HOD (submitted or approved), so they cannot be changed. Ask the HOD to return them for correction.', false);
+        }
         $class_type = $this->my_class->findTypeByClass($class_id);
 
         $mks = $req->all();
@@ -518,6 +524,7 @@ class MarkController extends Controller
         foreach($marks->sortBy('user.name') as $mk)
         {
             $all_st_ids[] = $mk->student_id;
+            if ($locked($mk)) continue;   // submitted or approved: only returned students can be changed
 
             $in = [];
             foreach (\App\Support\Assessment::scheme()['parts'] as $box) {
@@ -597,51 +604,40 @@ class MarkController extends Controller
     }
 
     /** Submit to the HOD, withdraw, approve or return for correction (switch hod_marks_approval). */
-    public function approval(Request $req, $exam_id, $class_id, $section_id, $subject_id)
+    /** Submit, withdraw, approve or return the marks of a class section (or reopen one subject approved earlier). */
+    public function approval(Request $req, $exam_id, $class_id, $section_id)
     {
-        $canMark = TeacherScope::canMark((int) $class_id, (int) $section_id, (int) $subject_id);
-        $error = \App\Support\MarkApprovals::act((string) $req->input('action'), (int) $exam_id, (int) $class_id, (int) $section_id, (int) $subject_id, $this->year, $canMark, $req->input('note'));
+        $subject = (int) $req->input('subject_id');
+        $action = (string) $req->input('action');
+        if ($subject) {
+            $error = $action === 'return'
+                ? \App\Support\MarkApprovals::reopenSubject((int) $exam_id, (int) $class_id, (int) $section_id, $subject, $this->year, $req->input('note'))
+                : 'This step is not possible for these marks.';
+        } else {
+            $error = \App\Support\MarkApprovals::act($action, (int) $exam_id, (int) $class_id, (int) $section_id, $this->year, $req->input('note'), (int) $req->input('student_id'));
+        }
         if ($error) {
             return Qs::json($error, false);
         }
-        $done = ['submit' => 'Marks submitted to the HOD.', 'withdraw' => 'Marks withdrawn: you can correct them now.', 'approve' => 'Marks approved.', 'return' => 'Marks returned to the teacher for correction.'];
+        $done = ['submit' => 'Class submitted to the HOD.', 'withdraw' => 'Withdrawn: the marks can be corrected now.', 'approve' => 'Class approved.', 'return' => 'Returned for correction.'];
 
-        return Qs::json($done[$req->input('action')] ?? 'Done.', true);
+        return Qs::json($done[$action] ?? 'Done.', true);
     }
 
-    /** Subject marks waiting for (or done by) the HOD: their department's sheets; every sheet for the academic admin and admins. */
+    /** Where each class's marks stand: an HOD's classes, a class teacher's own, every class for the academic leads. */
     public function approvals(Request $req)
     {
-        if (!\App\Support\MarkApprovals::on() || !(Qs::userIsAcademicLead() || \App\Support\MarkApprovals::isHod())) {
+        $reviewer = Qs::userIsAcademicLead() || \App\Support\MarkApprovals::isHod();
+        if (!\App\Support\MarkApprovals::on() || !($reviewer || TeacherScope::ownSectionIds())) {
             return redirect()->route('marks.index');
         }
-        $status = in_array($req->query('status'), ['submitted', 'approved', 'returned', 'all'], true) ? $req->query('status') : 'submitted';
-        $q = \App\Models\MarkApproval::with('subject.teacher', 'subject.department')->where('year', $this->year);
-        if (!Qs::userIsAcademicLead()) {
-            \App\Support\MarkApprovals::byClassType()
-                ? $q->whereHas('subject.my_class', function ($c) { $c->whereIn('class_type_id', \App\Support\MarkApprovals::headedClassTypeIds()); })
-                : $q->whereHas('subject', function ($s) { $s->whereIn('department_id', \App\Support\MarkApprovals::headedDepartmentIds()); });
-        }
-        $all = $q->latest('updated_at')->get();
-        $exams = \App\Models\Exam::whereIn('id', $all->pluck('exam_id'))->pluck('name', 'id');
-        $classes = \App\Models\MyClass::pluck('name', 'id');
-        $sections = \App\Models\Section::pluck('name', 'id');
-        $users = \App\User::whereIn('id', $all->pluck('submitted_by')->merge($all->pluck('reviewed_by'))->filter())->pluck('name', 'id');
+        $rows = collect(\App\Support\MarkApprovals::overview($this->year));
+        $status = in_array($req->query('status'), ['submitted', 'returned', 'draft', 'approved', 'all'], true) ? $req->query('status') : ($reviewer ? 'submitted' : 'all');
 
         return \Inertia\Inertia::render('Marks/Approvals', [
             'status' => $status,
-            'counts' => ['submitted' => $all->where('status', 'submitted')->count(), 'approved' => $all->where('status', 'approved')->count(), 'returned' => $all->where('status', 'returned')->count(), 'all' => $all->count()],
-            'rows' => $all->filter(function ($a) use ($status) { return $status === 'all' || $a->status === $status; })->map(function ($a) use ($exams, $classes, $sections, $users) {
-                return [
-                    'id' => $a->id, 'status' => $a->status, 'note' => $a->note,
-                    'subject' => optional($a->subject)->name, 'department' => optional(\App\Support\MarkApprovals::departmentFor($a->subject))->name,
-                    'class' => trim(($classes[$a->my_class_id] ?? '').' '.($sections[$a->section_id] ?? '')), 'exam' => $exams[$a->exam_id] ?? '',
-                    'teacher' => $users[$a->submitted_by] ?? optional(optional($a->subject)->teacher)->name,
-                    'reviewer' => $users[$a->reviewed_by] ?? null,
-                    'submitted_at' => optional($a->submitted_at)->toDateTimeString(), 'reviewed_at' => optional($a->reviewed_at)->toDateTimeString(),
-                    'url' => route('marks.manage', [$a->exam_id, $a->my_class_id, $a->section_id, $a->subject_id]),
-                ];
-            })->values(),
+            'counts' => collect(['submitted', 'returned', 'draft', 'approved'])->mapWithKeys(function ($s) use ($rows) { return [$s => $rows->where('status', $s)->count()]; })->put('all', $rows->count()),
+            'rows' => $rows->filter(function ($r) use ($status) { return $status === 'all' || $r['status'] === $status; })->values(),
             'urls' => ['self' => route('marks.approvals')],
         ]);
     }
@@ -792,7 +788,7 @@ class MarkController extends Controller
     {
         // Class teachers (their class) and HODs (their department) open it where report remarks are written here.
         if (!Qs::userIsAcademicLead()) {
-            if (!\App\Support\ReportTemplate::detailedOn() || !TeacherScope::viewSectionIds()) return redirect()->route('dashboard');
+            if (!(\App\Support\ReportTemplate::detailedOn() || \App\Support\MarkApprovals::on()) || !TeacherScope::viewSectionIds()) return redirect()->route('dashboard');
             if ($section_id && !in_array((int) $section_id, TeacherScope::viewSectionIds(), true)) return redirect()->route('marks.tabulation');
         }
         $d['my_classes'] = $this->my_class->all();
@@ -846,6 +842,7 @@ class MarkController extends Controller
                     'rows' => $d['students']->values()->map(function ($s) use ($d, $tex) {
                         $r = $d['exr']->where('student_id', $s->user_id)->first();
                         return [
+                            'id' => (int) $s->user_id,
                             'name' => $s->user->name,
                             'scores' => $d['subjects']->map(function ($sub) use ($d, $s, $tex) { return optional($d['marks']->where('student_id', $s->user_id)->where('subject_id', $sub->id)->first())->$tex; })->values(),
                             'total' => optional($r)->total, 'ave' => optional($r)->ave, 'pos' => optional($r)->pos,
@@ -856,6 +853,8 @@ class MarkController extends Controller
                     'print' => Qs::userIsAcademicLead() ? route('marks.print_tabulation', [$d['exam_id'], $d['my_class_id'], $d['section_id']]) : null,
                     'email' => Qs::userIsAcademicLead() || in_array((int) $d['section_id'], TeacherScope::ownSectionIds(), true) ? route('marks.email_class_reports', [$d['exam_id'], $d['my_class_id'], $d['section_id']]) : null,
                     'showPosition' => !\App\Support\School::has('subject_positions_only'),
+                    'approval' => \App\Support\MarkApprovals::forClass((int) $d['exam_id'], (int) $d['my_class_id'], (int) $d['section_id'], $this->year),
+                    'approvalUrl' => route('marks.approval', [$d['exam_id'], $d['my_class_id'], $d['section_id']]),
                 ] + $this->classResults($d['ex'], (int) $d['my_class_id'], (int) $d['section_id']),
             ]);
         }, 'pages.support_team.marks.tabulation.index', $d);

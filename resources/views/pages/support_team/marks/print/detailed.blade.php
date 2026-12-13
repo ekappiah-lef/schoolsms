@@ -23,8 +23,8 @@
     $sectionName = $extra['section'] ?? null;
     $att = $attendance ?? null;
     $nextFees = $nextFees ?? null;
-    $dark = 'background:#2f2f2f; color:#fff;';
-    $cell = 'border:1px solid #9a9a9a; padding:4px 6px !important;';
+    $dark = 'background:#0b5a2b; color:#fff;';
+    $cell = 'border:1px solid #000; padding:4px 6px !important;';
 @endphp
 <div style="font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #111;">
     <table width="100%" style="border-collapse:collapse;">
@@ -118,7 +118,7 @@
                 $group = \App\Support\School::subjectGroup($sub);
             @endphp
             @if($group && $group !== $lastGroup)
-                <tr><td colspan="{{ $cols->count() + 2 }}" style="{{ $cell }} font-weight:bold; background:#e6e6e6; text-align:left;">{{ strtoupper($group) }}</td></tr>
+                <tr><td colspan="{{ $cols->count() + 2 }}" style="{{ $cell }} font-weight:bold; background:#cfe5d5; text-align:left;">{{ strtoupper($group) }}</td></tr>
                 @php $lastGroup = $group; @endphp
             @endif
             <tr>

@@ -57,7 +57,7 @@ class Navigation
                 $exams[] = self::item('Exam list', null, 'exams.index', ['exams.index', 'exams.edit']);
                 $exams[] = self::item('Grades', null, 'grades.index', ['grades.index', 'grades.edit']);
                 $exams[] = self::item('Tabulation sheet', null, 'marks.tabulation');
-            } elseif (\App\Support\ReportTemplate::detailedOn() && \App\Support\TeacherScope::viewSectionIds()) {
+            } elseif ((\App\Support\ReportTemplate::detailedOn() || \App\Support\MarkApprovals::on()) && \App\Support\TeacherScope::viewSectionIds()) {
                 // Class teachers write report remarks from here (HODs read their department's).
                 $exams[] = self::item('Tabulation sheet', null, 'marks.tabulation');
             }
@@ -65,8 +65,9 @@ class Navigation
             if (!\App\Support\TeacherScope::applies() || array_diff(\App\Support\TeacherScope::markClassIds(), \App\Support\ReportTemplate::benchmarkClassIds())) {
                 $exams[] = self::item('Marks entry', null, 'marks.index', ['marks.index', 'marks.manage']);
             }
-            // Heads of department (and the academic admin / admins) check and approve submitted marks.
-            if (\App\Support\MarkApprovals::on() && (Qs::userIsAcademicLead() || \App\Support\MarkApprovals::isHod())) {
+            // Class teachers submit their class; heads of department (and the academic admin / admins) approve it.
+            if (\App\Support\MarkApprovals::on() && (Qs::userIsAcademicLead() || \App\Support\MarkApprovals::isHod()
+                || array_diff(\App\Models\Section::whereIn('id', \App\Support\TeacherScope::ownSectionIds())->pluck('my_class_id')->all(), \App\Support\ReportTemplate::benchmarkClassIds()))) {
                 $exams[] = self::item('Marks approval', null, 'marks.approvals');
             }
             $exams[] = self::item('Results by class', null, 'marks.bulk', ['marks.bulk', 'marks.show']);

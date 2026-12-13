@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Printer, Save } from 'lucide-react';
+import { ChevronRight, Printer, Save, Undo2 } from 'lucide-react';
 import { Field, fieldInput } from '@/components/app/module';
 import { Button } from '@/components/ui/button';
 import { ChoiceInput } from '@/components/app/choice-input';
@@ -15,7 +15,7 @@ const sentence = (s) => s.charAt(0) + s.slice(1).toLowerCase();
  * sheet: the subject scores, then what the report design asks for — benchmark remarks, written assessments,
  * conduct, interests, the teacher's and the headteacher's remarks. Each person edits only their own part.
  */
-export function ReportRemarks({ url, onSaved, next }) {
+export function ReportRemarks({ url, onSaved, next, onReturn = null }) {
     const [f, setF] = useState(null);
     const [d, setD] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -160,6 +160,18 @@ export function ReportRemarks({ url, onSaved, next }) {
                     <Button variant="ghost" type="button" onClick={() => window.open(f.print, '_blank')}>
                         <Printer />
                         View report
+                    </Button>
+                )}
+                {onReturn && (
+                    <Button variant="danger" type="button" onClick={onReturn}>
+                        <Undo2 />
+                        Return for correction
+                    </Button>
+                )}
+                {!teacher && !head && next && (
+                    <Button variant="primary" type="button" onClick={next}>
+                        Next pupil
+                        <ChevronRight />
                     </Button>
                 )}
                 {(teacher || head) && (

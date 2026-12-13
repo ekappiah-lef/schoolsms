@@ -167,7 +167,7 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
         setSaving(false);
         if (result.ok) {
             toast.success('Marks saved. Grades and positions updated.');
-            router.reload({ only: ['rows'], preserveScroll: true });
+            router.reload({ only: ['rows', 'approval', 'canEdit'], preserveScroll: true });
         } else {
             toast.error(result.message);
         }
@@ -254,7 +254,7 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                 <MarkSelector compact exams={exams} classes={classes} current={current} urls={urls} />
             </div>
 
-            {approval && <ApprovalBar approval={approval} url={urls.approval} dirty={dirty} changes={urls.history ? <MarkChanges url={urls.history} /> : null} />}
+            {approval && <ApprovalBar approval={approval} url={urls.approval} subjectId={current.subject_id} changes={urls.history ? <MarkChanges url={urls.history} /> : null} />}
 
             <Panel flush className="relative">
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2.5 text-sm">
@@ -297,6 +297,7 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                                     <div className="min-w-0 flex-1">
                                         <div className="text-sm font-medium leading-snug">{r.name}</div>
                                         <div className="tabular text-xs text-fg-muted">{r.adm_no}</div>
+                                        {r.returned && <div className="text-xs text-danger-fg">{r.returned}</div>}
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">
                                         <span className={cn('tabular text-base font-semibold', total > 100 && 'text-danger-fg')}>{total ?? <span className="text-fg-subtle">—</span>}</span>
@@ -319,7 +320,7 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                                                     ref={(el) => (inputs.current[`m:${r.id}.${c.key}`] = el)}
                                                     value={values[r.id]?.[c.key] ?? ''}
                                                     onChange={(e) => setCell(r.id, c.key, e.target.value)}
-                                                    readOnly={!canEdit}
+                                                    readOnly={!canEdit || r.locked}
                                                     onFocus={(e) => e.target.select()}
                                                     onKeyDown={(e) => {
                                                         if (e.key === 'Enter') {
@@ -333,8 +334,8 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                                                     aria-invalid={err ? true : undefined}
                                                     className={cn(
                                                         'tabular h-11 w-full rounded-md border bg-surface text-center text-base focus:border-primary focus:shadow-focus focus:outline-none',
-                                                        !canEdit && 'cursor-default border-transparent bg-transparent',
                                                         err ? 'border-danger bg-danger-soft text-danger-fg' : 'border-fg-subtle',
+                                                        (!canEdit || r.locked) && 'cursor-default border-transparent bg-transparent hover:border-transparent',
                                                     )}
                                                 />
                                             </label>
@@ -415,6 +416,7 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                                                 <div className="min-w-0">
                                                     <div className="truncate text-sm font-medium">{r.name}</div>
                                                     <div className="tabular truncate text-xs text-fg-muted">{r.adm_no}</div>
+                                                    {r.returned && <div className="text-xs text-danger-fg">{r.returned}</div>}
                                                 </div>
                                             </div>
                                         </td>
@@ -441,7 +443,7 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                                                             title={err ? `Enter ${err}` : undefined}
                                                             value={values[r.id]?.[c.key] ?? ''}
                                                             onChange={(e) => setCell(r.id, c.key, e.target.value)}
-                                                            readOnly={!canEdit}
+                                                            readOnly={!canEdit || r.locked}
                                                             onKeyDown={(e) => onKeyDown(e, ri, ci)}
                                                             onFocus={(e) => e.target.select()}
                                                             inputMode="decimal"
@@ -450,8 +452,8 @@ export default function MarksManage({ context, rows, grades, generalGrades, exam
                                                             className={cn(
                                                                 'tabular h-8 w-full rounded-md border bg-surface text-center text-base transition-colors focus:border-primary focus:shadow-focus focus:outline-none',
                                                                 groups && 'min-w-[2.75rem]',
-                                                                !canEdit && 'cursor-default border-transparent bg-transparent',
                                                                 err ? 'border-danger bg-danger-soft text-danger-fg' : 'border-fg-subtle hover:border-fg-muted',
+                                                                (!canEdit || r.locked) && 'cursor-default border-transparent bg-transparent hover:border-transparent',
                                                             )}
                                                         />
                                                 </td>

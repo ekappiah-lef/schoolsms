@@ -296,7 +296,7 @@ Route::group(['middleware' => 'auth'], function () {
                 Route::put('update/{exam}/{class}/{section}/{subject}', 'MarkController@update')->name('marks.update');
                 Route::get('register/{exam}/{class}/{section}/{subject}', 'MarkController@register')->name('marks.register');
                 Route::get('history/{exam}/{class}/{section}/{subject}', 'MarkController@history')->name('marks.history');
-                Route::post('approval/{exam}/{class}/{section}/{subject}', 'MarkController@approval')->name('marks.approval');
+                Route::post('approval/{exam}/{class}/{section}', 'MarkController@approval')->name('marks.approval');
                 Route::get('approvals', 'MarkController@approvals')->name('marks.approvals');
                 Route::get('remarks/{exam}/{student}', 'ReportRemarksController@form')->name('marks.remarks.form');
                 Route::put('remarks/{exam}/{student}', 'ReportRemarksController@save')->name('marks.remarks.save');

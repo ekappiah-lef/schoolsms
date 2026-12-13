@@ -48,8 +48,11 @@ class TeacherScope
         // Every teacher, class teacher or not, enters marks only for the subjects they teach.
         $access = [];
         if ($mine) {
+            // A section with its own teacher for a subject is that teacher's, not the whole-class teacher's.
+            $own = \Illuminate\Support\Facades\DB::table('subject_teachers')->whereIn('subject_id', $mine)->get(['section_id', 'subject_id'])->groupBy('section_id');
             foreach (Section::where('my_class_id', $classId)->pluck('id') as $id) {
-                $access[(int) $id] = $mine;
+                $left = array_values(array_diff($mine, isset($own[$id]) ? $own[$id]->pluck('subject_id')->map(function ($v) { return (int) $v; })->all() : []));
+                if ($left) $access[(int) $id] = $left;
             }
         }
         // Subjects taught in particular sections only (subject_teachers).

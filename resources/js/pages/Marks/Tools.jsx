@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Mail, Printer, Search } from 'lucide-react';
 import { ConfirmDialog, Modal } from '@/components/ui/dialog';
 import { ReportRemarks } from '@/components/app/report-remarks';
+import { ApprovalBar, ApprovalStep } from '@/components/marks/approval-bar';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, ModuleHeader, NativeSelect } from '@/components/app/module';
 import { EmptyState, Panel } from '@/components/app/page';
@@ -97,6 +98,7 @@ export default function MarkTools({ tool, year, exams, classes, sections, select
                     </div>
                 </Panel>
 
+                {tool === 'tabulation' && sheet?.approval && <ApprovalBar approval={sheet.approval} url={sheet.approvalUrl} />}
                 {tool === 'tabulation' && sheet && <Tabulation sheet={sheet} />}
                 {tool === 'tabulation' && sheet && sheet.leaders?.length > 0 && <SubjectLeaders leaders={sheet.leaders} />}
                 {tool === 'tabulation' && sheet && <ResultCharts sheet={sheet} />}
@@ -124,7 +126,9 @@ MarkTools.layout = withAppLayout;
 function Tabulation({ sheet }) {
     const { shown, pager, offset } = usePaged(sheet.rows, 10, 'students');
     const [open, setOpen] = useState(null);
+    const [returning, setReturning] = useState(false);
     const at = open === null ? -1 : sheet.rows.findIndex((r) => r.remarks === open);
+    const returned = Object.fromEntries((sheet.approval?.returned ?? []).map((r) => [r.id, r.note]));
     return (
         <Panel
             title={sheet.title}
@@ -173,6 +177,7 @@ function Tabulation({ sheet }) {
                                             {r.name}
                                         </a>
                                     )}
+                                    {returned[r.id] && <div className="max-w-xs truncate text-xs text-danger-fg">{returned[r.id]}</div>}
                                 </td>
                                 {r.scores.map((v, j) => (
                                     <td key={j} className="px-2 py-2.5 text-right">
@@ -189,7 +194,8 @@ function Tabulation({ sheet }) {
             </div>
             {pager}
             <Modal open={open !== null} onOpenChange={(o) => !o && setOpen(null)} title={at >= 0 ? sheet.rows[at].name : ''} className="top-[6vh] max-w-4xl">
-                {open && <ReportRemarks url={open} next={at >= 0 && at < sheet.rows.length - 1 ? () => setOpen(sheet.rows[at + 1].remarks) : null} />}
+                {open && <ReportRemarks url={open} next={at >= 0 && at < sheet.rows.length - 1 ? () => setOpen(sheet.rows[at + 1].remarks) : null} onReturn={sheet.approval?.canReturn ? () => setReturning(true) : null} />}
+                {at >= 0 && <ApprovalStep action={returning ? 'return' : null} onClose={() => setReturning(false)} url={sheet.approvalUrl} data={{ student_id: sheet.rows[at].id }} name={sheet.rows[at].name} />}
             </Modal>
         </Panel>
     );

@@ -5,9 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { Segmented } from '@/components/ui/tabs';
 import { formatDate } from '@/lib/utils';
 
-const STATUS = { submitted: ['Waiting', 'warning'], approved: ['Approved', 'success'], returned: ['Returned', 'danger'] };
+const STATUS = { draft: ['Not submitted', 'neutral'], submitted: ['Waiting', 'warning'], approved: ['Approved', 'success'], returned: ['Returned', 'danger'] };
+const wide = { className: 'hidden sm:table-cell', headerClassName: 'hidden sm:table-cell' };
 
-/** Subject marks submitted to the HOD: open one to check it, then approve or return it for correction. */
+/** Each class's marks and where they stand with the HOD: open one to submit, check, approve or return it. */
 export default function Approvals({ status, counts, rows, urls }) {
     return (
         <>
@@ -21,65 +22,72 @@ export default function Approvals({ status, counts, rows, urls }) {
                     options={[
                         { value: 'submitted', label: `Waiting (${counts.submitted})` },
                         { value: 'returned', label: `Returned (${counts.returned})` },
+                        { value: 'draft', label: `Not submitted (${counts.draft})` },
                         { value: 'approved', label: `Approved (${counts.approved})` },
                         { value: 'all', label: `All (${counts.all})` },
                     ]}
                 />
 
                 <RegistryCard
-                    title="Subject marks"
+                    title="Classes"
                     rows={rows}
-                    searchText={(r) => `${r.subject} ${r.class} ${r.exam} ${r.teacher ?? ''} ${r.department ?? ''}`}
+                    searchText={(r) => `${r.class} ${r.exam} ${r.teacher ?? ''}`}
                     exportName="marks-approval"
-                    emptyText={status === 'submitted' ? 'Nothing is waiting for approval.' : 'No marks here.'}
+                    emptyText={status === 'submitted' ? 'Nothing is waiting for approval.' : 'No classes here.'}
                     columns={[
                         {
-                            key: 'subject',
-                            header: 'Subject',
-                            sort: (r) => r.subject,
-                            exportValue: (r) => r.subject,
+                            key: 'class',
+                            header: 'Class',
+                            exportValue: (r) => r.class,
                             cell: (r) => (
                                 <div>
                                     <Link href={r.url} className="font-semibold hover:text-primary">
-                                        {r.subject}
+                                        {r.class}
                                     </Link>
                                     <div className="text-xs text-fg-muted sm:hidden">
-                                        {r.class}
-                                        {r.teacher ? ` · ${r.teacher}` : ''}
+                                        {r.ready} of {r.subjects} subjects complete
                                     </div>
                                 </div>
                             ),
                         },
-                        { key: 'class', header: 'Class', className: 'hidden sm:table-cell', headerClassName: 'hidden sm:table-cell', sort: (r) => r.class, exportValue: (r) => r.class, cell: (r) => r.class },
-                        { key: 'exam', header: 'Exam', className: 'hidden sm:table-cell', headerClassName: 'hidden sm:table-cell', sort: (r) => r.exam, exportValue: (r) => r.exam, cell: (r) => r.exam },
-                        { key: 'teacher', header: 'Teacher', className: 'hidden sm:table-cell', headerClassName: 'hidden sm:table-cell', sort: (r) => r.teacher, exportValue: (r) => r.teacher, cell: (r) => r.teacher ?? '—' },
+                        { key: 'exam', header: 'Exam', ...wide, sort: (r) => r.exam, exportValue: (r) => r.exam, cell: (r) => r.exam },
+                        { key: 'teacher', header: 'Class teacher', ...wide, sort: (r) => r.teacher, exportValue: (r) => r.teacher, cell: (r) => r.teacher ?? '—' },
+                        { key: 'students', header: 'Students', ...wide, sort: (r) => r.students, exportValue: (r) => r.students, cell: (r) => r.students },
+                        {
+                            key: 'ready',
+                            header: 'Subjects complete',
+                            ...wide,
+                            sort: (r) => r.ready / Math.max(1, r.subjects),
+                            exportValue: (r) => `${r.ready} of ${r.subjects}`,
+                            cell: (r) => (
+                                <span className={r.ready < r.subjects ? 'text-warning-fg' : 'text-success-fg'}>
+                                    {r.ready} of {r.subjects}
+                                </span>
+                            ),
+                        },
                         {
                             key: 'status',
                             header: 'Status',
                             sort: (r) => r.status,
                             exportValue: (r) => STATUS[r.status]?.[0],
                             cell: (r) => (
-                                <div className="flex flex-col gap-0.5">
+                                <div className="flex flex-col items-start gap-0.5">
                                     <Badge tone={STATUS[r.status]?.[1]}>{STATUS[r.status]?.[0]}</Badge>
-                                    {r.status === 'returned' && r.note && <span className="max-w-xs truncate text-xs text-fg-muted">{r.note}</span>}
+                                    {r.returned > 0 && (
+                                        <span className="text-xs text-fg-muted">
+                                            {r.returned} {r.returned === 1 ? 'student' : 'students'}
+                                        </span>
+                                    )}
                                 </div>
                             ),
                         },
-                        {
-                            key: 'when',
-                            header: 'Updated',
-                            className: 'hidden sm:table-cell',
-                            headerClassName: 'hidden sm:table-cell',
-                            sort: (r) => r.reviewed_at ?? r.submitted_at,
-                            exportValue: (r) => r.reviewed_at ?? r.submitted_at,
-                            cell: (r) => <span className="text-sm text-fg-muted">{formatDate(r.reviewed_at ?? r.submitted_at, 'd MMM, HH:mm')}</span>,
-                        },
+                        { key: 'when', header: 'Updated', ...wide, sort: (r) => r.at, exportValue: (r) => r.at, cell: (r) => <span className="text-sm text-fg-muted">{r.at ? formatDate(r.at, 'd MMM, HH:mm') : '—'}</span> },
                         {
                             key: 'open',
                             header: '',
                             cell: (r) => (
                                 <Link href={r.url} className="text-sm font-medium text-primary hover:underline">
-                                    {r.status === 'submitted' ? 'Check' : 'Open'}
+                                    Open
                                 </Link>
                             ),
                         },

@@ -1,3 +1,9 @@
+/* Bands keep their colour on paper, whatever the browser's print settings. */
+* {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
 .container {
     font-size: 11px;
 }
