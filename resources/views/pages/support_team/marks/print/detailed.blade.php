@@ -24,9 +24,14 @@
     $att = $attendance ?? null;
     $nextFees = $nextFees ?? null;
     $dark = 'background:#0b5a2b; color:#fff;';
-    $cell = 'border:1px solid #000; padding:4px 6px !important;';
+    // The emailed PDF is set a little tighter, so a card stays on one page (the benchmarks list is the longest).
+    $pdf = $pdf ?? false;
+    $long = ($tpl['layout'] ?? '') === 'benchmarks';
+    $text = !$pdf ? '12px' : ($long ? '10.5px' : '11px');
+    $cell = 'border:1px solid #000; padding:'.(!$pdf ? '4px 6px' : ($long ? '1px 5px' : '2px 5px')).' !important;';
 @endphp
-<div style="font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #111;">
+@if($pdf)<style>td,th{font-size:{{ $text }};}</style>@endif
+<div style="font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: {{ $text }}; color: #111;">
     <table width="100%" style="border-collapse:collapse;">
         <tr>
             <td style="width: 110px; vertical-align: top;">@if($logoSrc)<img src="{{ $logoSrc }}" style="max-height: 90px; max-width: 110px;">@endif</td>

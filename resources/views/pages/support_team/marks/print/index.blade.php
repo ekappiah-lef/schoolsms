@@ -18,7 +18,7 @@
 <head>
     <title>Student Marksheet - {{ $sr->user->name }}</title>
     @if($pdf)
-        <style>{!! preg_replace('/@page\s*\{[^}]*\}/', '', (string) @file_get_contents(public_path('assets/css/my_print.css'))) !!} body{font-family: DejaVu Sans, sans-serif;} table{border-collapse:collapse;} @page{margin:9mm;} html{margin:9mm;} body{margin:0;} .container{width:auto;}</style>
+        <style>{!! preg_replace('/@page\s*\{[^}]*\}/', '', (string) @file_get_contents(public_path('assets/css/my_print.css'))) !!} body{font-family: DejaVu Sans, sans-serif;} table{border-collapse:collapse;} @page{margin:6mm 8mm;} html{margin:6mm 8mm;} body{margin:0;} .container{width:auto;}</style>
     @else
         <link rel="stylesheet" type="text/css" href="{{ asset('assets/css/my_print.css') }}?v={{ @filemtime(public_path('assets/css/my_print.css')) }}" />
     @endif
