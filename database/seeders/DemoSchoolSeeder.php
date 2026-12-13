@@ -845,7 +845,7 @@ class DemoSchoolSeeder extends Seeder
         }
 
         foreach (Mark::whereIn('id', $markIds)->get() as $mk) {
-            $mk->update(['sub_pos' => $this->mark->getSubPos($mk->student_id, $exam, $c['id'], $mk->subject_id, $year)]);
+            $mk->update(['sub_pos' => $this->mark->getSubPos($mk->student_id, $exam, $c['id'], $mk->section_id, $mk->subject_id, $year)]);
         }
 
         foreach ($students as $s) {

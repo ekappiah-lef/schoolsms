@@ -109,15 +109,16 @@ class MarkRepo
         return Mark::where($d)->select($tex)->get()->first()->$tex;
     }
 
-    public function getSubPos($st_id, $exam, $class_id, $sub_id, $year)
+    /** Position in the subject within the student's own section (equal marks share a position); null without a mark. */
+    public function getSubPos($st_id, $exam, $class_id, $section_id, $sub_id, $year)
     {
-        $d = ['exam_id' => $exam->id, 'my_class_id' => $class_id, 'subject_id' => $sub_id, 'year' => $year];
+        $d = ['exam_id' => $exam->id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'subject_id' => $sub_id, 'year' => $year];
         $tex = 'tex'.$exam->term;
 
-        $sub_mk = $this->getSubjectMark($exam, $class_id, $sub_id, $st_id, $year);
+        $sub_mk = Mark::where($d)->where('student_id', $st_id)->value($tex);
+        if ($sub_mk === null) return null;
 
-        $sub_mks = Mark::where($d)->whereNotNull($tex)->orderBy($tex, 'DESC')->select($tex)->get()->pluck($tex);
-        return $sub_pos = $sub_mks->count() > 0 ? $sub_mks->search($sub_mk) + 1 : NULL;
+        return Mark::where($d)->where($tex, '>', $sub_mk)->count() + 1;
     }
 
     public function countExSubjects($exam, $st_id, $class_id, $year)

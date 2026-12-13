@@ -541,7 +541,7 @@ class MarkController extends Controller
         foreach($marks->sortBy('user.name') as $mk)
         {
 
-            $d2['sub_pos'] = $this->mark->getSubPos($mk->student_id, $exam, $class_id, $subject_id, $this->year);
+            $d2['sub_pos'] = $this->mark->getSubPos($mk->student_id, $exam, $class_id, $section_id, $subject_id, $this->year);
 
             $this->exam->updateMark($mk->id, $d2);
         }
