@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * A text box with a short, scrolling list to pick from (groups: [{ label, items }] or options: [...]).
- * Anything else can still be typed; `own` adds a "Write your own" choice. Typed text never joins the list.
+ * Anything else can still be typed; `own` adds an "Others" choice. Typed text never joins the list.
  */
 export function ComboInput({ value = '', onChange, options, groups, multiline = false, placeholder, maxLength, disabled = false, invalid, own = false, className }) {
     const [open, setOpen] = useState(false);
@@ -109,7 +109,7 @@ export function ComboInput({ value = '', onChange, options, groups, multiline = 
                             className="mb-1 flex w-full items-center gap-2 rounded-md border-b border-border px-2 py-2 text-left text-sm font-medium text-primary hover:bg-subtle"
                         >
                             <PenLine className="size-4" />
-                            Write your own
+                            Others
                         </button>
                     )}
                     {shown.map((g, gi) => (
