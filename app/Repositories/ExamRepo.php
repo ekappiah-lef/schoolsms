@@ -51,6 +51,12 @@ class ExamRepo
         return ExamRecord::where($data)->get();
     }
 
+    /** A student's result record for an exam: the newest one (they may have changed class during the term). */
+    public function latestRecord($student_id, $exam_id, $year)
+    {
+        return ExamRecord::where(['student_id' => $student_id, 'exam_id' => $exam_id, 'year' => $year])->orderByDesc('id')->first();
+    }
+
     public function findRecord($id)
     {
         return ExamRecord::find($id);

@@ -416,10 +416,11 @@ class StudentRecordController extends Controller
             $discountChanged = (int) $sr->fee_discount_id !== (int) $srec['fee_discount_id'];
         }
 
+        [$fromClass, $fromSection] = [(int) $sr->my_class_id, (int) $sr->section_id];
         $this->student->updateRecord($sr_id, $srec); // Update St Rec
 
-        /*** If Class/Section is Changed in Same Year, Delete Marks/ExamRecord of Previous Class/Section ****/
-        Mk::deleteOldRecord($sr->user->id, $srec['my_class_id']);
+        // Moved to another class or section: results are kept, and both sections are ranked again.
+        \App\Support\Positions::studentMoved((int) $sr->user_id, $fromClass, $fromSection, (int) $srec['my_class_id'], (int) $srec['section_id'], Qs::getCurrentSession());
 
         if ($req->input('form_version') === '2') {
             StudentDetail::updateOrCreate(['user_id' => $sr->user_id], $req->only(StudentDetail::FIELDS));
@@ -761,7 +762,7 @@ class StudentRecordController extends Controller
             ->leftJoin('my_classes as c', 'c.id', '=', 'er.my_class_id')
             ->where('er.student_id', $student_id)
             ->orderByDesc('er.year')->orderByDesc('e.term')
-            ->select('er.exam_id', 'er.year', 'er.total', 'er.ave', 'er.class_ave', 'er.pos', 'e.name as exam', 'e.term', 'c.name as class_name')
+            ->select('er.exam_id', 'er.year', 'er.my_class_id', 'er.total', 'er.ave', 'er.class_ave', 'er.pos', 'e.name as exam', 'e.term', 'c.name as class_name')
             ->get();
 
         $marks = Mark::where('student_id', $student_id)->with(['subject', 'grade'])->get()->groupBy('exam_id');
@@ -771,7 +772,7 @@ class StudentRecordController extends Controller
             'showPosition' => !\App\Support\School::has('subject_positions_only'),
             'exams' => $records->map(function ($r) use ($marks) {
                 $tex = 'tex'.$r->term;
-                $subjects = ($marks[$r->exam_id] ?? collect())->filter(function ($m) { return $m->subject; })
+                $subjects = ($marks[$r->exam_id] ?? collect())->filter(function ($m) use ($r) { return $m->subject && (int) $m->my_class_id === (int) $r->my_class_id; })
                     ->map(function ($m) use ($tex) {
                         return [
                             'subject' => $m->subject->name,

@@ -6,7 +6,6 @@ use App\Helpers\Qs;
 use App\Helpers\Ui;
 use App\Support\ClassOrder;
 use App\Http\Controllers\Controller;
-use App\Models\Mark;
 use App\Repositories\MyClassRepo;
 use App\Repositories\StudentRepo;
 use Illuminate\Http\Request;
@@ -168,18 +167,10 @@ class PromotionController extends Controller
         if ($proms->count()){
           foreach ($proms as $prom){
               $this->reset_single($prom->id);
-
-              // Delete Marks if Already Inserted for New Session
-              $this->delete_old_marks($prom->student_id, $next_session);
           }
         }
 
         return Qs::jsonUpdateOk();
-    }
-
-    protected function delete_old_marks($student_id, $year)
-    {
-        Mark::where(['student_id' => $student_id, 'year' => $year])->delete();
     }
 
     protected function reset_single($promotion_id)

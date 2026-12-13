@@ -126,7 +126,7 @@ class MarkController extends Controller
         $d['exam_records'] = $exr = $this->exam->getRecord($wh);
         $d['exams'] = $this->exam->getExam(['year' => $year]);
         $d['sr'] = $this->student->getRecord(['user_id' => $student_id])->first();
-        $d['my_class'] = $mc = $this->my_class->getMC(['id' => $exr->first()->my_class_id])->first();
+        $d['my_class'] = $mc = $this->my_class->getMC(['id' => $exr->sortBy('id')->last()->my_class_id])->first();
         $d['class_type'] = $this->my_class->findTypeByClass($mc->id);
         $d['subjects'] = $this->my_class->findSubjectByClass($mc->id);
         $d['year'] = $year;
@@ -153,11 +153,13 @@ class MarkController extends Controller
 
         $exams = [];
         foreach ($d['exams']->sortBy('term') as $ex) {
-            foreach ($d['exam_records']->where('exam_id', $ex->id) as $exr) {
+            // One result per exam: the newest, with the subjects and marks of the class it belongs to.
+            foreach ($d['exam_records']->where('exam_id', $ex->id)->sortBy('id')->slice(-1) as $exr) {
                 $tex = 'tex'.$ex->term;
+                $classSubjects = (int) $exr->my_class_id === $clsId ? $d['subjects'] : $this->my_class->findSubjectByClass($exr->my_class_id);
                 $exams[] = [
                     'id' => $ex->id, 'name' => $ex->name, 'term' => (int) $ex->term,
-                    'subjects' => \App\Support\School::orderSubjects(\App\Support\ReportSubjects::filter($d['subjects'])->values())->map(function ($sub) use ($d, $ex, $tex) {
+                    'subjects' => \App\Support\School::orderSubjects(\App\Support\ReportSubjects::filter($classSubjects)->values())->map(function ($sub) use ($d, $ex, $tex) {
                         $mk = $d['marks']->where('subject_id', $sub->id)->where('exam_id', $ex->id)->first();
                         return [
                             'name' => $sub->name, 'group' => \App\Support\School::subjectGroup($sub),
@@ -236,8 +238,8 @@ class MarkController extends Controller
     protected function reportData($student_id, $exam_id, $year): array
     {
         $wh = ['student_id' => $student_id, 'exam_id' => $exam_id, 'year' => $year ];
-        $d['marks'] = $mks = $this->exam->getMark($wh);
-        $d['exr'] = $exr = $this->exam->getRecord($wh)->first();
+        $d['exr'] = $exr = $this->exam->latestRecord($student_id, $exam_id, $year);
+        $d['marks'] = $mks = $this->exam->getMark($wh + ['my_class_id' => $exr->my_class_id]);
         $d['my_class'] = $mc = $this->my_class->find($exr->my_class_id);
         $d['section_id'] = $exr->section_id;
         $d['ex'] = $exam = $this->exam->find($exam_id);
@@ -286,7 +288,7 @@ class MarkController extends Controller
         if (!$this->exam->getRecord(['student_id' => $student_id, 'exam_id' => $exam_id, 'year' => $year])->first()) {
             return Qs::json('There is no result for this exam yet.', false);
         }
-        $exr = $this->exam->getRecord(['student_id' => $student_id, 'exam_id' => $exam_id, 'year' => $year])->first();
+        $exr = $this->exam->latestRecord($student_id, $exam_id, $year);
         if ($waiting = \App\Support\MarkApprovals::unapproved($exam_id, $exr->my_class_id, $exr->section_id, $year)) {
             return Qs::json('Not sent: the HOD has not approved the marks for '.implode(', ', $waiting).' yet.', false);
         }
@@ -308,7 +310,8 @@ class MarkController extends Controller
         if ($waiting = \App\Support\MarkApprovals::unapproved($exam_id, $class_id, $section_id, $this->year)) {
             return Qs::json('Not sent: the HOD has not approved the marks for '.implode(', ', $waiting).' yet.', false);
         }
-        $records = $this->exam->getRecord(['exam_id' => $exam_id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'year' => $this->year]);
+        $records = $this->exam->getRecord(['exam_id' => $exam_id, 'my_class_id' => $class_id, 'section_id' => $section_id, 'year' => $this->year])
+            ->whereNotIn('student_id', \App\Support\Positions::movedOn((int) $exam_id, (int) $class_id, (int) $section_id, $this->year));
         $sent = 0;
         $held = 0;
         $owing = 0;
@@ -337,7 +340,7 @@ class MarkController extends Controller
     public function sendTermReports(int $examId, string $year): array
     {
         $n = ['sent' => 0, 'owing' => 0, 'unapproved' => 0, 'failed' => 0];
-        foreach (\App\Models\ExamRecord::where(['exam_id' => $examId, 'year' => $year])->get() as $exr) {
+        foreach (\App\Models\ExamRecord::where(['exam_id' => $examId, 'year' => $year])->orderBy('id')->get()->keyBy('student_id') as $exr) {
             $sr = $this->student->getRecord(['user_id' => $exr->student_id])->first();
             if (!$sr) continue;
             if (\App\Support\MarkApprovals::unapproved($examId, $exr->my_class_id, $exr->section_id, $year)) { $n['unapproved']++; continue; }
@@ -382,7 +385,11 @@ class MarkController extends Controller
         foreach ($students as $s){
             $data['student_id'] = $d2['student_id'] = $s->user_id;
             $this->exam->createMark($data);
-            $this->exam->createRecord($d2);
+            $older = $this->exam->latestRecord($s->user_id, $req->exam_id, $this->year);
+            // Joined from another class with a result for this exam: that class is ranked without them.
+            if ($this->exam->createRecord($d2)->wasRecentlyCreated && $older) {
+                \App\Support\Positions::section($this->exam->find($req->exam_id), (int) $older->my_class_id, (int) $older->section_id, $this->year);
+            }
         }
 
         return redirect()->route('marks.manage', [$req->exam_id, $req->my_class_id, $req->section_id, $req->subject_id]);
@@ -536,17 +543,8 @@ class MarkController extends Controller
             $this->recordChange($mk, $before, \App\Support\Assessment::scores($mk->fresh()));
         }
 
-        /** Sub Position Begin  **/
-
-        foreach($marks->sortBy('user.name') as $mk)
-        {
-
-            $d2['sub_pos'] = $this->mark->getSubPos($mk->student_id, $exam, $class_id, $section_id, $subject_id, $this->year);
-
-            $this->exam->updateMark($mk->id, $d2);
-        }
-
-        /*Sub Position End*/
+        // Positions in the subject, within this section.
+        \App\Support\Positions::subject($exam, (int) $class_id, (int) $section_id, (int) $subject_id, $this->year);
 
         /* Exam Record Update */
 
@@ -558,10 +556,10 @@ class MarkController extends Controller
             $d3['total'] = $this->mark->getExamTotalTerm($exam, $st_id, $class_id, $this->year);
             $d3['ave'] = $this->mark->getExamAvgTerm($exam, $st_id, $class_id, $section_id, $this->year);
             $d3['class_ave'] = $this->mark->getClassAvg($exam, $class_id, $this->year);
-            $d3['pos'] = $this->mark->getPos($st_id, $exam, $class_id, $section_id, $this->year);
 
             $this->exam->updateRecord($p, $d3);
         }
+        \App\Support\Positions::overall($exam, (int) $class_id, (int) $section_id, $this->year);
         /*Exam Record End*/
 
        return Qs::jsonUpdateOk();

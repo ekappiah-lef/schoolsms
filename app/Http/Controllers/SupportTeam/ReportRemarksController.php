@@ -60,7 +60,7 @@ class ReportRemarksController extends Controller
         [$sr, $type] = $this->pupil($student);
         $tpl = ReportTemplate::for($type, (int) $sr->my_class_id);
         [$statements, $assess, $fields] = self::parts($tpl, (int) $sr->my_class_id);
-        $r = ExamRecord::where(['exam_id' => (int) $exam, 'student_id' => $sr->user_id, 'year' => $year])->first();
+        $r = ExamRecord::where(['exam_id' => (int) $exam, 'student_id' => $sr->user_id, 'year' => $year])->orderByDesc('id')->first();
         $canWrite = self::canWrite((int) $sr->section_id);
         $term = (int) DB::table('exams')->where('id', (int) $exam)->value('term');
         $tex = 'tex'.$term;
@@ -113,10 +113,8 @@ class ReportRemarksController extends Controller
             return $out;
         };
 
-        $r = ExamRecord::firstOrCreate(
-            ['exam_id' => (int) $exam, 'student_id' => $sr->user_id, 'year' => $year],
-            ['my_class_id' => $sr->my_class_id, 'section_id' => $sr->section_id]
-        );
+        $who = ['exam_id' => (int) $exam, 'student_id' => $sr->user_id, 'year' => $year];
+        $r = ExamRecord::where($who)->orderByDesc('id')->first() ?: ExamRecord::create($who + ['my_class_id' => $sr->my_class_id, 'section_id' => $sr->section_id]);
         $d = ['t_comment' => trim((string) $req->input('t_comment')) ?: null];
         if ($statements) $d['benchmarks'] = json_encode($keep($statements, (array) json_decode((string) $req->input('remarks'), true), 60));
         if ($assess) $d['assessments'] = json_encode($keep($assess, (array) json_decode((string) $req->input('assessments'), true), 1000));

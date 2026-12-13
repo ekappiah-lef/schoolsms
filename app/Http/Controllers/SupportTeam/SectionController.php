@@ -128,6 +128,9 @@ class SectionController extends Controller
         if (DB::table('student_records')->where('section_id', $section->id)->exists()) {
             return back()->with('pop_warning', 'Move the students in this section to another section first.');
         }
+        if (\App\Support\Positions::hasResults('section_id', (int) $section->id)) {
+            return back()->with('pop_warning', 'This section has results on record, so it cannot be deleted.');
+        }
         $others = \App\Models\Section::where('my_class_id', $section->my_class_id)->where('id', '!=', $section->id)->orderBy('name');
         if (!$others->exists()) {
             return back()->with('pop_warning', 'A class needs at least one section.');

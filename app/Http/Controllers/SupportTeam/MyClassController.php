@@ -113,6 +113,9 @@ class MyClassController extends Controller
 
     public function destroy($id)
     {
+        if (\App\Support\Positions::hasResults('my_class_id', (int) $id) || \DB::table('student_records')->where('my_class_id', (int) $id)->exists()) {
+            return back()->with('flash_danger', 'This class has students or results on record, so it cannot be deleted.');
+        }
         $this->my_class->delete($id);
         return back()->with('flash_success', __('msg.del_ok'));
     }

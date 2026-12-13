@@ -132,6 +132,9 @@ class ExamController extends Controller
 
     public function destroy($id)
     {
+        if (\App\Support\Positions::hasResults('exam_id', (int) $id)) {
+            return back()->with('flash_danger', 'This exam has results on record, so it cannot be deleted.');
+        }
         $this->exam->delete($id);
         return back()->with('flash_success', __('msg.del_ok'));
     }

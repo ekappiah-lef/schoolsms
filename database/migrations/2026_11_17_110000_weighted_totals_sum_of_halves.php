@@ -33,9 +33,7 @@ class WeightedTotalsSumOfHalves extends Migration
             [$examId, $classId, $sectionId, $subjectId, $year] = explode('|', $k);
             $exam = $exams->find($examId);
             $rows = DB::table('marks')->where(['exam_id' => $examId, 'my_class_id' => $classId, 'section_id' => $sectionId, 'subject_id' => $subjectId, 'year' => $year])->get();
-            foreach ($rows as $mk) {
-                DB::table('marks')->where('id', $mk->id)->update(['sub_pos' => $marks->getSubPos($mk->student_id, $exam, $classId, $subjectId, $year)]);
-            }
+            \App\Support\Positions::subject($exam, (int) $classId, (int) $sectionId, (int) $subjectId, $year);
             foreach ($rows->pluck('student_id')->unique() as $st) {
                 $exams->updateRecord(['exam_id' => $examId, 'my_class_id' => $classId, 'section_id' => $sectionId, 'year' => $year, 'student_id' => $st], [
                     'total' => $marks->getExamTotalTerm($exam, $st, $classId, $year),

@@ -117,6 +117,9 @@ class SubjectController extends Controller
 
     public function destroy($id)
     {
+        if (\App\Support\Positions::hasResults('subject_id', (int) $id)) {
+            return back()->with('flash_danger', 'This subject has marks on record, so it cannot be deleted.');
+        }
         $this->my_class->deleteSubject($id);
         return back()->with('flash_success', __('msg.del_ok'));
     }

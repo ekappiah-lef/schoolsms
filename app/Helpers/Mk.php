@@ -136,26 +136,4 @@ class Mk extends Qs
         return $grades;
     }
 
-    /**
-     * If Class/Section is Changed in Same Year,
-     * Delete Marks/ExamRecord of Previous Class/Section
-     *
-     * @param int $st_id
-     * @param int $class_id
-     * @return bool
-     * @static
-     */
-    public static function deleteOldRecord($st_id, $class_id)
-    {
-        $d = ['student_id' => $st_id, 'year' => self::getCurrentSession()];
-
-        $marks = Mark::where('my_class_id', '<>', $class_id)->where($d);
-        if($marks->get()->count() > 0){
-            $exr = ExamRecord::where('my_class_id', '<>', $class_id)->where($d);
-            $marks->delete();
-            $exr->delete();
-        }
-        return true;
-    }
-
 }

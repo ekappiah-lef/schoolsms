@@ -484,6 +484,11 @@ class UserController extends Controller
             return back()->with('pop_error', __('msg.del_teacher'));
         }
 
+        // Students are removed from their own page, which keeps anyone with results, payments or attendance.
+        if ($user->user_type == 'student') {
+            return back()->with('pop_error', __('msg.denied'));
+        }
+
         $path = Qs::getUploadPath($user->user_type).$user->code;
         Storage::exists($path) ? Storage::deleteDirectory($path) : true;
         $this->user->delete($user->id);
