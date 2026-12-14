@@ -28,11 +28,19 @@ class NextBills
         DB::table('settings')->updateOrInsert(['type' => $type], ['description' => $value]);
     }
 
-    /** This term's send date and state, or null when the term's end date is not entered. */
+    /** Whether the school has put this term's sending on hold (next_bills_hold = "year:term"): nothing is shown, approved or sent. */
+    public static function held(): bool
+    {
+        $year = Qs::getCurrentSession();
+
+        return self::get('next_bills_hold') === $year.':'.Fees::termNow($year);
+    }
+
+    /** This term's send date and state, or null when the term's end date is not entered or the sending is on hold. */
     public static function status(): ?array
     {
         $term = SchoolCalendar::current();
-        if (!$term) return null;
+        if (!$term || self::held()) return null;
         $year = Qs::getCurrentSession();
         $now = Fees::termNow($year);
         $key = $year.':'.$now;
@@ -64,7 +72,7 @@ class NextBills
     public static function run(): string
     {
         $s = self::status();
-        if (!$s) return 'This term has no end date.';
+        if (!$s) return self::held() ? 'On hold.' : 'This term has no end date.';
         if ($s['sent']) return 'Already sent this term.';
         $date = Carbon::parse($s['date']);
         $due = today()->gte($date);

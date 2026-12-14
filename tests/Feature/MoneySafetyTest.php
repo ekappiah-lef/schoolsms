@@ -143,6 +143,28 @@ class MoneySafetyTest extends TestCase
         $this->assertSame($n, DB::table('notification_logs')->count());
     }
 
+    public function test_next_terms_bills_on_hold_are_not_shown_approved_or_sent()
+    {
+        $year = $this->t1->year;
+        $start = substr($year, 0, 4);
+        DB::table('school_terms')->insert(['year' => $year, 'term' => 1, 'starts_on' => "$start-09-07", 'ends_on' => "$start-12-16"]);
+        $set = function ($type, $v) { DB::table('settings')->updateOrInsert(['type' => $type], ['description' => $v]); };
+        foreach (['next_bills_alerted', 'next_bills_approved', 'next_bills_sent', 'next_bills_hold'] as $type) $set($type, null);
+        \App\Support\SchoolCalendar::forget();
+        $this->assertNotNull(\App\Support\NextBills::waiting());
+
+        $set('next_bills_hold', $year.':1');
+        $this->assertNull(\App\Support\NextBills::waiting());
+        $this->as('super_admin')->postJson(route('payments.next_bills'), ['approve' => '1']);
+        $this->assertNull(DB::table('settings')->where('type', 'next_bills_approved')->value('description'));
+        $n = DB::table('notification_logs')->count();
+        $set('next_bills_approved', $year.':1');   // even if it had been approved before
+        Carbon::setTestNow("$start-12-16 08:00");
+        $this->assertSame('On hold.', \App\Support\NextBills::run());
+        $this->assertSame($n, DB::table('notification_logs')->count());
+        $this->as('super_admin')->get(route('payments.show', $year).'?term=2')->assertOk();
+    }
+
     public function test_a_stopped_service_chosen_again_runs_again()
     {
         $this->as('accountant');
