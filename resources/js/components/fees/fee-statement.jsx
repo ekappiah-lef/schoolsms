@@ -138,7 +138,7 @@ export function SchoolFeesInvoice({ records, onPaid, confirm, actions }) {
                                                         ))}
                                                         {r.discount > 0 && (
                                                             <li className="flex justify-between gap-3 border-b border-dashed border-border py-1 text-success-fg">
-                                                                <span>Tuition discount</span>
+                                                                <span>Discount</span>
                                                                 <span>−{formatMoney(r.discount)}</span>
                                                             </li>
                                                         )}
@@ -478,6 +478,8 @@ export function PayInline({ title, balance, url, onPaid }) {
 export function TermInvoice({ invoice, sendUrl }) {
     const [sending, setSending] = useState(false);
     if (!invoice) return null;
+    const itemised = !!invoice.itemised;
+    const span = itemised ? 4 : 3;
     const send = async () => {
         setSending(true);
         const r = await submitForm(sendUrl, {});
@@ -502,8 +504,9 @@ export function TermInvoice({ invoice, sendUrl }) {
                     <tr className="border-b border-border bg-canvas text-left text-2xs font-semibold uppercase text-fg-muted">
                         <th className="h-9 px-4">Item</th>
                         <th className="h-9 px-3 text-right">Amount</th>
+                        {itemised && <th className="h-9 px-3 text-right">Discount</th>}
                         <th className="h-9 px-3 text-right">Paid</th>
-                        <th className="h-9 px-4 text-right">Balance</th>
+                        <th className="h-9 px-4 text-right">{itemised ? 'To pay' : 'Balance'}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -511,14 +514,15 @@ export function TermInvoice({ invoice, sendUrl }) {
                         <Fragment key={r.label + i}>
                         {r.forward && !invoice.table[i - 1]?.forward && (
                             <tr className="border-b border-border bg-danger-soft/30">
-                                <td colSpan={4} className="px-4 py-1.5 text-2xs font-semibold uppercase tracking-wider text-danger-fg">
+                                <td colSpan={span + 1} className="px-4 py-1.5 text-2xs font-semibold uppercase tracking-wider text-danger-fg">
                                     Balance brought forward
                                 </td>
                             </tr>
                         )}
-                        <tr className={cn('border-b border-border', r.forward && 'text-danger-fg')}>
+                        <tr className={cn('border-b border-border', r.forward && 'text-danger-fg', r.subtotal && 'bg-canvas font-semibold')}>
                             <td className="px-4 py-2">{r.label}</td>
-                            <td className="px-3 py-2 text-right">{r.credit ? '' : formatMoney(r.amount)}</td>
+                            <td className="px-3 py-2 text-right">{r.credit ? '' : formatMoney(r.gross ?? r.amount)}</td>
+                            {itemised && <td className="whitespace-nowrap px-3 py-2 text-right text-success-fg">{r.discount > 0 ? `−${formatMoney(r.discount)}` : ''}</td>}
                             <td className="px-3 py-2 text-right text-success-fg">{r.paid ? formatMoney(r.paid) : ''}</td>
                             <td className={cn('px-4 py-2 text-right', r.credit ? 'text-success-fg' : r.balance > 0 ? 'font-medium' : 'text-fg-subtle')}>{r.credit ? `Credit ${formatMoney(r.credit)}` : formatMoney(r.balance)}</td>
                         </tr>
@@ -528,20 +532,21 @@ export function TermInvoice({ invoice, sendUrl }) {
                 <tfoot>
                     {invoice.credit > 0 && (
                         <tr className="border-b border-border">
-                            <td colSpan={3} className="px-4 py-2 font-medium">
+                            <td colSpan={span} className="px-4 py-2 font-medium">
                                 Credit
                             </td>
                             <td className="px-4 py-2 text-right font-medium text-success-fg">{formatMoney(invoice.credit)}</td>
                         </tr>
                     )}
                     <tr className="bg-canvas">
-                        <td colSpan={3} className="px-4 py-3 font-semibold">
+                        <td colSpan={span} className="px-4 py-3 font-semibold">
                             Total due
                         </td>
                         <td className={cn('px-4 py-3 text-right text-lg font-semibold', invoice.total > 0 ? 'text-danger-fg' : 'text-success-fg')}>{formatMoney(invoice.total)}</td>
                     </tr>
                 </tfoot>
             </table>
+            {itemised && <p className="border-t border-border px-4 py-2 text-xs text-fg-muted">Discount: {invoice.itemised}</p>}
         </Panel>
     );
 }

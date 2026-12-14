@@ -140,7 +140,9 @@ class Fees
         self::applyDiscount($sr, $year);
 
         // A "next term only" discount (e.g. early payment) comes off the first new term's tuition, once.
-        if ($created && $sr->next_discount_id && ($d = FeeDiscount::find($sr->next_discount_id))) {
+        // Never on a staff child's bill, which is already down to the P.T.A dues.
+        $standing = self::standingDiscount($sr->fee_discount_id);
+        if ($created && $sr->next_discount_id && !($standing && $standing->except_pta) && ($d = FeeDiscount::find($sr->next_discount_id))) {
             foreach (PaymentRecord::whereIn('id', $created)->with('payment.items')->get() as $pr) {
                 $off = $pr->payment ? $d->offFor($pr->payment) : 0;
                 if ($off <= 0) continue;
@@ -210,6 +212,21 @@ class Fees
         return Money::r($p->items->filter(function ($i) { return stripos($i->name, 'tuition') !== false; })->sum('amount'));
     }
 
+    /** P.T.A dues, however they are typed ("P.T.A", "PTA dues", "P.T,A"). */
+    public static function isPta(string $name): bool
+    {
+        return (bool) preg_match('/^(PTA|PARENTTEACHER)/', preg_replace('/[^A-Z]/', '', strtoupper($name)));
+    }
+
+    /** The whole of a fee except its P.T.A dues (what a staff child's discount comes off). */
+    public static function exceptPtaBase(Payment $p): float
+    {
+        if ($p->student_category === 'opening') return 0.0;
+        $p->loadMissing('items');
+
+        return Money::r($p->amount - $p->items->filter(function ($i) { return self::isPta($i->name); })->sum('amount'));
+    }
+
     /** Recalculate the discount on a student's school-fee records for a session. */
     public static function applyDiscount(StudentRecord $sr, ?string $year = null): void
     {
@@ -231,9 +248,11 @@ class Fees
         $year = $year ?: Qs::getCurrentSession();
         $old = self::standingDiscount($previousId);
         $new = self::standingDiscount($sr->fee_discount_id);
+        $term = self::termNow($year);
 
         PaymentRecord::where(['student_id' => $sr->user_id, 'year' => $year])->with('payment.items')->get()
-            ->each(function (PaymentRecord $pr) use ($old, $new) {
+            ->each(function (PaymentRecord $pr) use ($old, $new, $term) {
+                self::freeForExceptPta($pr, $new, $term);
                 if (!$pr->discount_fixed || !$pr->payment) {
                     self::writeDiscount($pr, $new);
                     return;
@@ -246,7 +265,7 @@ class Fees
                 if (!$old && $has >= Money::r($now)) return;
                 // The old type was set for next term only, so it is not in this bill: there is nothing to put back.
                 if ($has < Money::r($was)) $was = 0.0;
-                $most = min(max(self::tuitionBase($pr->payment), $has), $pr->billAmount());
+                $most = min(max($new ? $new->baseFor($pr->payment) : 0, self::tuitionBase($pr->payment), $has), $pr->billAmount());
                 $discount = Money::r(min(max($has - $was + $now, 0), $most));
                 $bal = Money::r($pr->billAmount() - $discount - Money::r($pr->amt_paid));
                 $pr->update(['discount' => $discount, 'balance' => max($bal, 0), 'paid' => $bal <= 0 ? 1 : 0]);
@@ -265,9 +284,21 @@ class Fees
 
         PaymentRecord::where(['student_id' => $sr->user_id, 'year' => $year])->with('payment.items')->get()
             ->each(function (PaymentRecord $pr) use ($d, $now) {
+                self::freeForExceptPta($pr, $d, $now);
                 if ($pr->payment && (int) $pr->payment->term > $now) self::writeDiscount($pr, $d);
                 elseif (!$pr->discount_fixed) $pr->update(['discount_fixed' => true]);
             });
+    }
+
+    /**
+     * Choosing the staff children's discount also covers a later term already billed with a discount entered by
+     * hand: that bill follows the type from then on. A bill for an amount of its own stays as it was set.
+     */
+    protected static function freeForExceptPta(PaymentRecord $pr, ?FeeDiscount $d, int $term): void
+    {
+        if (!$d || !$d->except_pta || !$pr->discount_fixed || !$pr->payment || $pr->payment->student_category === 'opening') return;
+        if ((int) $pr->payment->term <= $term || Money::r($pr->billAmount()) !== Money::r($pr->payment->amount)) return;
+        $pr->update(['discount_fixed' => false]);
     }
 
     /** After a fee's amount/breakdown changes, refresh every student's discount on it. */
@@ -306,7 +337,7 @@ class Fees
     public static function discountOptions(): array
     {
         return FeeDiscount::where('active', true)->orderBy('next_term_only')->orderBy('name')->get()
-            ->map(function ($d) { return ['id' => $d->id, 'name' => $d->name, 'label' => $d->label(), 'kind' => $d->kind ?: 'percent', 'percent' => (float) $d->percent, 'amount' => (float) $d->amount, 'next_term_only' => $d->next_term_only]; })->values()->all();
+            ->map(function ($d) { return ['id' => $d->id, 'name' => $d->name, 'label' => $d->label(), 'kind' => $d->kind ?: 'percent', 'percent' => (float) $d->percent, 'amount' => (float) $d->amount, 'next_term_only' => $d->next_term_only, 'except_pta' => $d->except_pta]; })->values()->all();
     }
 
     /** Payment amount follows its breakdown when one exists. */
@@ -790,14 +821,16 @@ class Fees
 
         // The short table parents see: school fees for the term, one line per service, one line for
         // everything brought forward, and the total.
-        $schoolNow = $records->filter($isCurrent)->filter(function ($pr) { return $pr->amount === null; });
-        $table = [];
-        if ($schoolNow->isNotEmpty()) {
+        // A staff child's bill is itemised: every item, its discount and what is left to pay.
+        $staff = self::exceptPtaDiscountOf($studentId);
+        $schoolNow = $records->filter($isCurrent)->filter(function ($pr) use ($staff) { return $staff ? $pr->payment->student_category !== 'opening' && $pr->billAmount() > 0 : $pr->amount === null; });
+        $table = $staff ? self::itemisedRows($schoolNow, $term ? 'Term '.$term : $session) : [];
+        if (!$staff && $schoolNow->isNotEmpty()) {
             $amt = Money::r($schoolNow->sum(function ($pr) { return max($pr->billAmount() - Money::r($pr->discount), 0); }));
             $paid = Money::r($schoolNow->sum('amt_paid'));
             $table[] = ['label' => 'School fees'.($term ? ' · Term '.$term : ''), 'amount' => $amt, 'paid' => $paid, 'balance' => max($amt - $paid, 0)];
         }
-        foreach ($records->filter($isCurrent)->filter(function ($pr) { return $pr->amount !== null; }) as $pr) {
+        foreach ($records->filter($isCurrent)->filter(function ($pr) use ($staff, $schoolNow) { return $staff ? !$schoolNow->contains('id', $pr->id) : $pr->amount !== null; }) as $pr) {
             $l = $line($pr->payment->title, $pr->billAmount() - Money::r($pr->discount), $pr->amt_paid);
             if ($l['balance'] != 0) $table[] = $l;
         }
@@ -819,6 +852,7 @@ class Fees
 
         return [
             'table' => $table,
+            'itemised' => $staff ? $staff->name : null,
             'label' => ($term ? 'Term '.$term.' · ' : '').$session,
             'session' => $session,
             'term' => $term,
@@ -838,6 +872,33 @@ class Fees
      *   plus everything still unpaid up to and including ($year, $term). set = false when the next
      *   term's school fees are not in Fee setup yet.
      */
+    /** The student's discount type when it is one that leaves only P.T.A dues (staff children). */
+    public static function exceptPtaDiscountOf(int $studentId): ?FeeDiscount
+    {
+        $d = self::standingDiscount(StudentRecord::where('user_id', $studentId)->orderBy('grad')->orderByDesc('id')->value('fee_discount_id'));
+
+        return $d && $d->except_pta ? $d : null;
+    }
+
+    /** School fee bills item by item (amount, discount, paid, balance), then their total. */
+    protected static function itemisedRows($records, string $label): array
+    {
+        $rows = [];
+        foreach ($records as $pr) {
+            [$items, $discount] = FinanceSummary::billItems($pr);
+            foreach (FinanceSummary::splitBill($items, $discount, Money::r($pr->amt_paid)) as $i => [$name, $net, $paid]) {
+                $gross = Money::r($items[$i][1]);
+                $rows[] = ['label' => $name, 'gross' => $gross, 'discount' => Money::r($gross - $net), 'amount' => Money::r($net), 'paid' => Money::r($paid), 'balance' => Money::r($net - $paid)];
+            }
+        }
+        if (!$rows) return [];
+        $sum = ['label' => 'School fees · '.$label, 'subtotal' => true];
+        foreach (['gross', 'discount', 'amount', 'paid', 'balance'] as $k) $sum[$k] = Money::r(array_sum(array_column($rows, $k)));
+        $rows[] = $sum;
+
+        return $rows;
+    }
+
     /**
      * Next term's bill in the shape of termInvoice() (for sending at vacation): next term's school fees and
      * services from Fee setup, plus what is still owed. null when next term's fees are not in Fee setup yet.
@@ -851,12 +912,24 @@ class Fees
         $owed = max(Money::r(self::termInvoice($sr->user_id)['total']), 0.0);
         $line = function ($label, $amount, $forward = false) { return ['label' => $label, 'amount' => $amount, 'paid' => 0.0, 'balance' => $amount] + ($forward ? ['forward' => true] : []); };
         $table = [$line('School fees · '.$n['label'], Money::r($n['school']))];
+        $staff = self::standingDiscount($sr->fee_discount_id);
+        if ($staff && $staff->except_pta) {
+            // Already billed for next term, or as it will be billed.
+            $bills = PaymentRecord::where(['student_id' => $sr->user_id, 'year' => $n['year']])->with('payment.items')->get()
+                ->filter(function ($pr) use ($n) { return $pr->payment && (int) $pr->payment->term === $n['term'] && $pr->billAmount() > 0; });
+            if ($bills->isEmpty()) {
+                $bills = self::paymentsFor($sr, $n['year'])->where('term', $n['term'])->map(function ($p) use ($staff) {
+                    return (new PaymentRecord(['discount' => $staff->offFor($p), 'amt_paid' => 0]))->setRelation('payment', $p);
+                });
+            }
+            $table = self::itemisedRows($bills, $n['label']);
+        }
         // Each service by name (feeding, bus, activities), as it will be billed.
         foreach ($n['service_lines'] as [$label, $amount]) if ($amount > 0) $table[] = $line($label.' · '.$n['label'], Money::r($amount));
         if ($owed > 0) $table[] = $line('Still owed', $owed, true);
         $current = Money::r($n['school'] + $n['services']);
 
-        return ['table' => $table, 'label' => $n['label'], 'current' => ['balance' => $current], 'forward' => ['total' => $owed],
+        return ['table' => $table, 'itemised' => $staff && $staff->except_pta ? $staff->name : null, 'label' => $n['label'], 'current' => ['balance' => $current], 'forward' => ['total' => $owed],
             'total' => Money::r($current + $owed), 'credit' => 0.0, 'next' => true];
     }
 
@@ -879,7 +952,7 @@ class Fees
             $fees = self::paymentsFor($sr, $nYear)->where('term', $nTerm);
             $school = Money::r($fees->sum(function ($p) use ($d) { return Money::r($p->amount) - ($d ? $d->offFor($p) : 0); }));
             // An early-payment (next term only) discount comes off the first of next term's fees.
-            if ($once && ($first = $fees->first(function ($p) use ($once) { return $once->offFor($p) > 0; }))) $school = Money::r(max($school - $once->offFor($first), 0));
+            if ($once && !($d && $d->except_pta) && ($first = $fees->first(function ($p) use ($once) { return $once->offFor($p) > 0; }))) $school = Money::r(max($school - $once->offFor($first), 0));
             $set = $fees->isNotEmpty();
         }
 
@@ -910,7 +983,7 @@ class Fees
 
         return [
             'label' => ['1st', '2nd', '3rd'][$nTerm - 1].' Term '.str_replace('-', ' – ', $nYear),
-            'set' => $set, 'school' => $school, 'services' => $services, 'service_lines' => $serviceLines, 'owed' => $owed,
+            'year' => $nYear, 'term' => $nTerm, 'set' => $set, 'school' => $school, 'services' => $services, 'service_lines' => $serviceLines, 'owed' => $owed,
             'total' => $school + $services + $owed,
         ];
     }

@@ -209,4 +209,74 @@ class MoneySafetyTest extends TestCase
         $this->as('super_admin')->putJson($url, [$key.'_'.$id => 5000])->assertJson(['ok' => false]);
         $this->assertEquals(40, DB::table('marks')->where('id', $id)->value('tex1'));
     }
+
+    public function test_a_staff_childs_discount_leaves_only_pta_every_term_and_itemises_the_bill()
+    {
+        foreach (Payment::where('my_class_id', $this->sr->my_class_id)->get() as $p) {
+            $p->items()->create(['name' => $p->term === 1 ? 'P.T,A' : 'P.T.A Dues', 'amount' => 50, 'sort' => 2]);
+            $p->update(['amount' => $p->amount + 50]);
+        }
+        $this->t1->refresh();
+        $this->as('super_admin')->postJson(route('finance.discounts.store'), ['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => 1])->assertOk();
+        $staff = FeeDiscount::where('name', 'Staff safety')->first();
+        $this->assertSame('100% except PTA', $staff->label());
+        $this->assertNull(Fees::termInvoice($this->sr->user_id)['itemised']);
+        $bill = $this->unpaid();   // 1,350 now
+
+        // For next term: this term's bill keeps its amount, next term's is down to the P.T.A dues.
+        $this->sr->update(['fee_discount_id' => $staff->id]);
+        Fees::changeDiscountNextTerm($this->sr->fresh());
+        $this->assertEquals(0, $bill->fresh()->discount);
+        $next = Fees::nextTermBill($this->sr->fresh());
+        $this->assertSame('Staff safety', $next['itemised']);
+        $this->assertEquals(50, $next['current']['balance']);
+        $this->assertEquals([[1200, 1200, 0], [300, 300, 0], [50, 0, 50], [1550, 1500, 50]], array_map(function ($r) { return [$r['gross'], $r['discount'], $r['balance']]; }, array_slice($next['table'], 0, 4)));
+
+        // For this term too, and a discount of the same size already entered by hand is not taken off twice.
+        $bill->update(['discount_fixed' => false]);
+        $this->sr->update(['next_discount_id' => FeeDiscount::create(['name' => 'Early safety', 'kind' => 'percent', 'percent' => 5, 'next_term_only' => true, 'active' => true])->id]);
+        Fees::changeDiscount($this->sr->fresh(), null);
+        $this->assertEquals([1300, 50], [$bill->fresh()->discount, $bill->fresh()->balance]);
+        $bill->update(['discount_fixed' => true]);
+        Fees::changeDiscount($this->sr->fresh(), null);
+        $this->assertEquals(50, $bill->fresh()->balance);
+        Fees::applyPayment($this->sr->user_id, 50, 'Cash');
+        $now = Fees::termInvoice($this->sr->user_id);
+        $this->assertEquals(0, $now['total']);
+        $this->assertEquals([50, 50, 0], [$now['table'][2]['gross'], $now['table'][2]['paid'], $now['table'][2]['balance']]);
+
+        // Later terms are billed the same way on their first day, until the type is changed.
+        $t2 = Payment::where('my_class_id', $this->sr->my_class_id)->where('term', 2)->first();
+        Carbon::setTestNow((substr($t2->year, 0, 4) + 1).'-01-20 09:00:00');
+        Fees::billSchoolFees($this->sr->fresh(), $t2->year);
+        $two = PaymentRecord::where(['student_id' => $this->sr->user_id, 'payment_id' => $t2->id])->first();
+        $this->assertEquals([1500, 50], [$two->discount, $two->balance]);
+        $this->assertEquals(50, Fees::termInvoice($this->sr->user_id)['total']);
+
+        // The email and its PDF show the same table.
+        $invoice = Fees::termInvoice($this->sr->user_id);
+        foreach (['emails.term_invoice', 'pdf.bill'] as $view) {
+            foreach ([$invoice, $next] as $i) {
+                $html = view($view, ['school' => 'S', 'student' => 'P', 'parentName' => '', 'url' => '#', 'address' => '', 'email' => '', 'phone' => '', 'instructions' => '', 'invoice' => $i, 'word' => 'Bill'])->render();
+                $this->assertStringContainsString('To pay', $html);
+                $this->assertStringContainsString('-1,500.00', $html);
+            }
+        }
+        $this->sr->update(['fee_discount_id' => null]);
+        Fees::changeDiscount($this->sr->fresh(), $staff->id);
+        $this->assertEquals(1550, $two->fresh()->balance);
+        $this->assertNull(Fees::termInvoice($this->sr->user_id)['itemised']);
+    }
+
+    public function test_a_later_bill_discounted_by_hand_follows_the_staff_discount_when_it_is_chosen()
+    {
+        $t2 = Payment::where('my_class_id', $this->sr->my_class_id)->where('term', 2)->first();
+        $t2->items()->create(['name' => 'P.T.A', 'amount' => 50, 'sort' => 2]);
+        $t2->update(['amount' => 1550]);
+        $pr = PaymentRecord::create(['student_id' => $this->sr->user_id, 'payment_id' => $t2->id, 'year' => $t2->year, 'amount' => 1550, 'discount' => 1550, 'discount_fixed' => true, 'amt_paid' => 0, 'balance' => 0, 'paid' => 1]);
+        $staff = FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => true, 'active' => true]);
+        $this->sr->update(['fee_discount_id' => $staff->id]);
+        Fees::changeDiscountNextTerm($this->sr->fresh());
+        $this->assertEquals([1500, 50, 0], [$pr->fresh()->discount, $pr->fresh()->balance, $pr->fresh()->paid]);
+    }
 }

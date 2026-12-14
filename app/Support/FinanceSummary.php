@@ -351,7 +351,7 @@ class FinanceSummary
 
     /**
      * Split one school bill into its items: [name, amount after discount, paid]. The discount comes off
-     * tuition first (then the other items); the payment is shared in proportion to the amounts, with the
+     * tuition first (then the other items, P.T.A dues last); the payment is shared in proportion to the amounts, with the
      * rounding left-over given out a cedi at a time, so the items always add up to the bill exactly.
      */
     public static function splitBill(array $items, float $discount, float $paid): array
@@ -361,7 +361,8 @@ class FinanceSummary
         $discount = (int) round($discount * 100);
         $paid = (int) round($paid * 100);
         $order = array_keys($items);
-        usort($order, function ($a, $b) use ($items) { return (stripos($items[$b][0], 'tuition') !== false) <=> (stripos($items[$a][0], 'tuition') !== false); });
+        $rank = function ($k) use ($items) { return Fees::isPta($items[$k][0]) ? 2 : (stripos($items[$k][0], 'tuition') !== false ? 0 : 1); };
+        usort($order, function ($a, $b) use ($rank) { return $rank($a) <=> $rank($b); });
         $net = array_map(function ($i) { return $i[1]; }, $items);
         foreach ($order as $k) {
             $cut = min($discount, $net[$k]);

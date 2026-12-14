@@ -307,7 +307,7 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
     const tuitionOf = (f) => (f.items.length ? f.items.filter((i) => /tuition/i.test(i.name)).reduce((t, i) => t + i.amount, 0) : f.amount);
     const discountOn = (f) => {
         if (!discount) return 0;
-        const t = tuitionOf(f);
+        const t = discount.except_pta ? f.amount - f.items.filter((i) => /^(PTA|PARENTTEACHER)/.test(i.name.toUpperCase().replace(/[^A-Z]/g, ''))).reduce((s, i) => s + i.amount, 0) : tuitionOf(f);
         return discount.kind === 'fixed' ? Math.min(discount.amount, t) : Math.round(t * discount.percent) / 100;
     };
     const standingDiscounts = (options.discounts ?? []).filter((d) => !d.next_term_only);
@@ -605,16 +605,8 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
                         placeholder="No discount"
                     />
                 </FormField>
-                <label className="flex items-center gap-2 text-sm font-medium">
-                    <Checkbox checked={!!data.not_billed} onCheckedChange={(v) => set('not_billed', v === true)} />
-                    Not billed
-                </label>
-                <label className="flex items-center gap-2 text-sm font-medium">
-                    <Checkbox checked={!!data.staff_child} onCheckedChange={(v) => set('staff_child', v === true)} />
-                    Staff child
-                </label>
                 {nextDiscounts.length > 0 && (
-                    <FormField label="Next term" error={err('next_discount_id')}>
+                    <FormField label="Next term discount" error={err('next_discount_id')}>
                         <Select
                             id="field-next_discount_id"
                             value={data.next_discount_id}
@@ -626,6 +618,16 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
                         />
                     </FormField>
                 )}
+                <div className="flex flex-wrap gap-x-8 gap-y-3 sm:col-span-2">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        <Checkbox checked={!!data.staff_child} onCheckedChange={(v) => set('staff_child', v === true)} />
+                        Staff child
+                    </label>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        <Checkbox checked={!!data.not_billed} onCheckedChange={(v) => set('not_billed', v === true)} />
+                        Not billed
+                    </label>
+                </div>
             </FormSection>
 
             <FormSection id="services" title={mode === 'edit' ? 'Services from next term' : 'Additional services & shop'}>
@@ -931,7 +933,7 @@ function SchoolFeesPreview({ fees, discountOn }) {
                     </div>
                     {discountOn(f) > 0 && (
                         <div className="flex justify-between px-3 pb-2 text-xs text-success-fg">
-                            <span>Tuition discount</span>
+                            <span>Discount</span>
                             <span className="tabular">−{formatMoney(discountOn(f))}</span>
                         </div>
                     )}

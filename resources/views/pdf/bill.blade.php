@@ -1,6 +1,8 @@
 @php
     $next = !empty($invoice['next']);
-    $span = $next ? 1 : 3;
+    $itemised = !empty($invoice['itemised']);
+    $showPaid = !$next || ($itemised && collect($invoice['table'])->sum('paid') > 0);
+    $span = $itemised ? ($showPaid ? 4 : 3) : ($next ? 1 : 3);
     // Images in PDFs need the GD extension; without it the PDF is made without the logo.
     $logo = extension_loaded('gd') ? \App\Support\Notices::logoPath() : null;
     $money = function ($n) { return \App\Support\Money::fmt($n); };
@@ -20,7 +22,7 @@
         table { width: 100%; border-collapse: collapse; }
         .lines th { text-align: left; font-size: 9.5px; text-transform: uppercase; color: #6b6f80; border-bottom: 1px solid #d9dbe3; padding: 7px 5px; }
         .lines td { border-bottom: 1px solid #eceef3; padding: 7px 5px; }
-        .r { text-align: right; }
+        .r, .lines .r { text-align: right; }
         .b { font-weight: bold; }
         .fwd { color: #b91c1c; }
         .total td { border-top: 2px solid #1f2333; border-bottom: 0; font-size: 13px; font-weight: bold; padding-top: 9px; }
@@ -52,16 +54,23 @@
         <tr>
             <th>Item</th>
             <th class="r">Amount</th>
-            @unless($next)<th class="r">Paid</th><th class="r">Balance</th>@endunless
+            @if($itemised)
+                <th class="r">Discount</th>@if($showPaid)<th class="r">Paid</th>@endif<th class="r">To pay</th>
+            @elseif(!$next)
+                <th class="r">Paid</th><th class="r">Balance</th>
+            @endif
         </tr>
         @foreach($invoice['table'] as $r)
-            <tr class="{{ !empty($r['forward']) ? 'fwd' : '' }}">
+            <tr class="{{ !empty($r['forward']) ? 'fwd' : '' }} {{ !empty($r['subtotal']) ? 'b' : '' }}">
                 <td>{{ $r['label'] }}</td>
-                <td class="r">{{ empty($r['credit']) ? $money($r['amount']) : '' }}</td>
-                @unless($next)
+                <td class="r">{{ empty($r['credit']) ? $money($r['gross'] ?? $r['amount']) : '' }}</td>
+                @if($itemised)<td class="r">{{ ($r['discount'] ?? 0) > 0 ? '-'.$money($r['discount']) : '' }}</td>@endif
+                @if($showPaid)
                     <td class="r">{{ $r['paid'] ? $money($r['paid']) : '' }}</td>
+                @endif
+                @if($itemised || !$next)
                     <td class="r">{{ empty($r['credit']) ? $money($r['balance']) : 'Credit '.$money($r['credit']) }}</td>
-                @endunless
+                @endif
             </tr>
         @endforeach
         @if(($invoice['credit'] ?? 0) > 0)
@@ -69,6 +78,7 @@
         @endif
         <tr class="total"><td colspan="{{ $span }}">Total due</td><td class="r">GHS {{ $money($invoice['total']) }}</td></tr>
     </table>
+    @if($itemised)<p class="muted" style="margin: 10px 5px 0;">Discount: {{ $invoice['itemised'] }}</p>@endif
 
     @if($instructions)
         <p class="b" style="margin: 22px 0 4px;">How to pay</p>

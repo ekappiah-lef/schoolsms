@@ -80,6 +80,7 @@ class FinanceConfigController extends Controller
                     'kind' => $d->kind ?: 'percent',
                     'percent' => (float) $d->percent,
                     'amount' => (float) $d->amount,
+                    'except_pta' => $d->except_pta,
                     'next_term_only' => (bool) $d->next_term_only,
                     'label' => $d->label(),
                     'active' => $d->active,
@@ -206,11 +207,11 @@ class FinanceConfigController extends Controller
     public function updateDiscount(Request $req, $fee_discount)
     {
         $d = FeeDiscount::findOrFail($fee_discount);
-        $old = [$d->kind, (float) $d->percent, (float) $d->amount, (bool) $d->next_term_only];
+        $old = [$d->kind, (float) $d->percent, (float) $d->amount, (bool) $d->next_term_only, (bool) $d->except_pta];
         $d->update($this->validateDiscount($req, $d->id));
 
         // A new rate changes what students on this discount owe this session (bills with their own discount stay).
-        if ($old !== [$d->kind, (float) $d->percent, (float) $d->amount, (bool) $d->next_term_only]) {
+        if ($old !== [$d->kind, (float) $d->percent, (float) $d->amount, (bool) $d->next_term_only, (bool) $d->except_pta]) {
             StudentRecord::where('grad', 0)->where('fee_discount_id', $d->id)->get()->each(function ($sr) {
                 Fees::applyDiscount($sr);
             });
@@ -242,6 +243,7 @@ class FinanceConfigController extends Controller
         $d['kind'] = $d['kind'] ?? 'percent';
         if ($d['kind'] === 'fixed') { $d['percent'] = 0; } else { $d['amount'] = null; $d['percent'] = round((float) $d['percent'], 2); }
         $d['next_term_only'] = $req->boolean('next_term_only');
+        $d['except_pta'] = !$d['next_term_only'] && $req->boolean('except_pta');
         $d['active'] = $req->boolean('active', true);
 
         return $d;
