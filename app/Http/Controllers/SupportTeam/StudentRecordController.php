@@ -189,7 +189,7 @@ class StudentRecordController extends Controller
             $sr['admitted_term'] = Fees::termNow($year);
             [$sr['fee_discount_id'], $sr['next_discount_id']] = $this->discountChoice($req);
             $sr['not_billed'] = Qs::userIsTeamSA() && $req->boolean('not_billed');
-            $sr['staff_child'] = $req->boolean('staff_child');
+            [$sr['fee_discount_id'], $sr['staff_child']] = Fees::staffChoice($req->boolean('staff_child'), $sr['fee_discount_id']);
             // ClearEnroll check made before admitting (school-to-school fee clearance).
             if (in_array($req->clearenroll_status, array_keys(\App\Http\Controllers\SupportTeam\ClearEnrollController::STATUSES), true)) {
                 $sr['clearenroll_status'] = $req->clearenroll_status;
@@ -412,7 +412,7 @@ class StudentRecordController extends Controller
             $srec['admission_date'] = $req->admission_date ?: null;
             [$srec['fee_discount_id'], $srec['next_discount_id']] = $this->discountChoice($req, $sr);
             if ($req->has('not_billed')) $srec['not_billed'] = $req->boolean('not_billed');
-            if ($req->has('staff_child')) $srec['staff_child'] = $req->boolean('staff_child');
+            if ($req->has('staff_child')) [$srec['fee_discount_id'], $srec['staff_child']] = Fees::staffChoice($req->boolean('staff_child'), $srec['fee_discount_id'], (bool) $sr->staff_child);
             $discountChanged = (int) $sr->fee_discount_id !== (int) $srec['fee_discount_id'];
         }
 

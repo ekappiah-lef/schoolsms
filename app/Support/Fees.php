@@ -334,6 +334,23 @@ class Fees
         $pr->update(['discount' => $discount, 'balance' => max($owed - $paid, 0), 'paid' => $paid >= $owed ? 1 : 0]);
     }
 
+    /**
+     * "Staff child" and the staff children's discount go together: ticking one brings the other, unticking it
+     * takes the discount off. Returns [discount type id, staff child].
+     */
+    public static function staffChoice(bool $ticked, $standing, bool $wasTicked = false): array
+    {
+        $isStaff = $standing && FeeDiscount::where('id', $standing)->value('except_pta');
+        if ($ticked && !$isStaff) {
+            $staff = FeeDiscount::where(['except_pta' => true, 'active' => true])->orderBy('id')->value('id');
+
+            return [$staff ?: $standing, true];
+        }
+        if (!$ticked && $isStaff) return $wasTicked ? [null, false] : [$standing, true];
+
+        return [$standing, $ticked];
+    }
+
     public static function discountOptions(): array
     {
         return FeeDiscount::where('active', true)->orderBy('next_term_only')->orderBy('name')->get()

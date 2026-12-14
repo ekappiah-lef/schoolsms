@@ -160,9 +160,10 @@ class AssignServicesController extends Controller
         elseif ($picked) $standing = $picked->id;
         elseif ($standing) $standing = null;
         else $once = null;
+        [$standing, $staffChild] = Fees::staffChoice($req->boolean('staff_child'), $standing, (bool) $sr->staff_child);
         $previous = $sr->fee_discount_id;
         $discountChanged = (int) $previous !== (int) $standing;
-        $sr->update(['fee_discount_id' => $standing, 'next_discount_id' => $once, 'staff_child' => $req->boolean('staff_child')]);
+        $sr->update(['fee_discount_id' => $standing, 'next_discount_id' => $once, 'staff_child' => $staffChild]);
         // Saved for next term: this term's bills keep the discount they have.
         if ($discountChanged) $req->input('term') === 'current' ? Fees::changeDiscount($sr->fresh(), $previous, $year) : Fees::changeDiscountNextTerm($sr->fresh(), $year);
 

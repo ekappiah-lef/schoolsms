@@ -219,7 +219,7 @@ class MoneySafetyTest extends TestCase
         $this->t1->refresh();
         $this->as('super_admin')->postJson(route('finance.discounts.store'), ['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => 1])->assertOk();
         $staff = FeeDiscount::where('name', 'Staff safety')->first();
-        $this->assertSame('100% except PTA', $staff->label());
+        $this->assertSame('100%', $staff->label());
         $this->assertNull(Fees::termInvoice($this->sr->user_id)['itemised']);
         $bill = $this->unpaid();   // 1,350 now
 
@@ -278,5 +278,21 @@ class MoneySafetyTest extends TestCase
         $this->sr->update(['fee_discount_id' => $staff->id]);
         Fees::changeDiscountNextTerm($this->sr->fresh());
         $this->assertEquals([1500, 50, 0], [$pr->fresh()->discount, $pr->fresh()->balance, $pr->fresh()->paid]);
+    }
+
+    public function test_ticking_staff_child_brings_the_staff_discount_and_unticking_takes_it_off()
+    {
+        $staff = FeeDiscount::where('except_pta', true)->where('active', true)->orderBy('id')->first()
+            ?: FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => true, 'active' => true]);
+        $save = function ($tick, $discount) {
+            $this->as('super_admin')->postJson(route('finance.assign.save'), ['student' => Qs::hash($this->sr->user_id), 'term' => 'next', 'services' => '{}', 'discount' => $discount, 'staff_child' => $tick])->assertOk();
+            $sr = $this->sr->fresh();
+
+            return [(int) $sr->fee_discount_id, (bool) $sr->staff_child];
+        };
+        $this->assertSame([$staff->id, true], $save(1, ''));
+        $this->assertSame([0, false], $save(0, $staff->id));
+        $this->assertSame([$staff->id, true], $save(0, $staff->id));   // the discount chosen on its own ticks it
+        $this->assertSame([$this->third->id, false], $save(0, $this->third->id));
     }
 }

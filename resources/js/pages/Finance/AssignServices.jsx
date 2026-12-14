@@ -81,6 +81,17 @@ export default function AssignServices({ session, students, student, catalogue, 
         setTerm(t);
         setServices(servicesFor(t));
     };
+    // Staff child and the staff children's discount go together.
+    const staffType = (discounts ?? []).find((d) => d.except_pta);
+    const tickStaff = (on) => {
+        setStaffChild(on);
+        if (staffType && on) setDiscount(String(staffType.id));
+        else if (staffType && discount === String(staffType.id)) setDiscount('');
+    };
+    const chooseDiscount = (v) => {
+        setDiscount(v ?? '');
+        if (staffType && !(discounts ?? []).find((d) => String(d.id) === v)?.next_term_only) setStaffChild(v === String(staffType.id));
+    };
     const option = (d) => ({ value: String(d.id), label: `${d.name} (${d.label})` });
 
     const choose = (id) => router.get(urls.self, id ? { student: id } : {}, { preserveScroll: true });
@@ -141,26 +152,31 @@ export default function AssignServices({ session, students, student, catalogue, 
                             </div>
                         }
                     >
-                        <div className={cn('mb-6 grid gap-4 sm:grid-cols-2', (term === 'direct' || term === 'fees') && 'hidden')}>
-                            <FormField label="Discount">
-                                <Select value={discount} onChange={(v) => setDiscount(v ?? '')} options={(discounts ?? []).map(option)} clearable clearLabel="No discount" placeholder="No discount" />
-                            </FormField>
-                            <label className="flex items-center gap-2 text-sm font-medium">
-                                <Checkbox checked={staffChild} onCheckedChange={(v) => setStaffChild(v === true)} />
-                                Staff child
-                            </label>
-                        </div>
-                        <div className="mb-6 inline-flex rounded-lg bg-muted p-1">
+                        <div role="tablist" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                             {[['next', 'Next term'], ['current', 'This term'], ['direct', 'Bill direct'], ['fees', 'School fees']].map(([v, label]) => (
                                 <button
                                     key={v}
                                     type="button"
+                                    role="tab"
+                                    aria-selected={term === v}
                                     onClick={() => chooseTerm(v)}
-                                    className={cn('rounded-md px-4 py-1.5 text-sm font-medium', term === v ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted')}
+                                    className={cn(
+                                        'focus-ring h-10 rounded-lg border text-sm font-medium transition-colors',
+                                        term === v ? 'border-primary bg-primary text-white' : 'border-border-strong bg-surface text-fg hover:bg-muted',
+                                    )}
                                 >
                                     {label}
                                 </button>
                             ))}
+                        </div>
+                        <div className={cn('mb-6 grid gap-4 sm:grid-cols-2', (term === 'direct' || term === 'fees') && 'hidden')}>
+                            <FormField label="Discount">
+                                <Select value={discount} onChange={chooseDiscount} options={(discounts ?? []).map(option)} clearable clearLabel="No discount" placeholder="No discount" />
+                            </FormField>
+                            <label className="flex items-center gap-2 text-sm font-medium sm:h-10 sm:self-end">
+                                <Checkbox checked={staffChild} onCheckedChange={(v) => tickStaff(v === true)} />
+                                Staff child
+                            </label>
                         </div>
                         {term === 'fees' ? (
                             <div className="grid gap-4 sm:grid-cols-3">

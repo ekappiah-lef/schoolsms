@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Textarea } from '@/components/ui/input';
 import { Segmented, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select } from '@/components/ui/select';
 import { submitForm } from '@/lib/http';
 import { cn, formatMoney } from '@/lib/utils';
 
@@ -551,7 +552,8 @@ function Discounts({ rows, urls, confirm, onSaved }) {
                         <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Staff child" invalid={!!errors.name} />
                     </Labeled>
                     <Labeled label="Applies to">
-                        <Segmented
+                        <Select
+                            clearable={false}
                             value={form.except_pta ? 'except_pta' : 'tuition'}
                             onChange={(v) => setForm({ ...form, except_pta: v === 'except_pta', next_term_only: v === 'except_pta' ? false : form.next_term_only })}
                             options={[

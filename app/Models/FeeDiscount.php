@@ -38,6 +38,6 @@ class FeeDiscount extends Eloquent
     {
         $v = $this->kind === 'fixed' ? 'GHS '.Money::fmt($this->amount) : rtrim(rtrim(number_format($this->percent, 2), '0'), '.').'%';
 
-        return $v.($this->except_pta ? ' except PTA' : '').($this->next_term_only ? ' next term' : '');
+        return $v.($this->next_term_only ? ' next term' : '');
     }
 }

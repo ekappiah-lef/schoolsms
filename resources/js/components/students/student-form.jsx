@@ -237,6 +237,10 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
         setDataState((d) => {
             const next = { ...d, [field]: value };
             if (field === 'my_class_id' && value !== d.my_class_id) next.section_id = '';
+            // Staff child and the staff children's discount go together.
+            const staffType = (options.discounts ?? []).find((o) => o.except_pta);
+            if (staffType && field === 'staff_child') next.fee_discount_id = value ? String(staffType.id) : String(d.fee_discount_id) === String(staffType.id) ? '' : d.fee_discount_id;
+            if (staffType && field === 'fee_discount_id') next.staff_child = String(value) === String(staffType.id);
             if (SHOW_LGA && field === 'state_id' && value !== d.state_id) next.lga_id = '';
             return next;
         });
