@@ -23,7 +23,7 @@
     $sectionName = $extra['section'] ?? null;
     $att = $attendance ?? null;
     $nextFees = $nextFees ?? null;
-    $dark = 'background:#0b5a2b; color:#fff;';
+    $dark = 'background:#0F3314; color:#fff;';
     // The emailed PDF is set a little tighter, so a card stays on one page (the benchmarks list is the longest).
     $pdf = $pdf ?? false;
     $long = ($tpl['layout'] ?? '') === 'benchmarks';
