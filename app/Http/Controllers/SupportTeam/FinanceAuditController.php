@@ -10,7 +10,7 @@ use Inertia\Inertia;
 /** Audit trail: reversed (voided) receipts and every change to income / expense entries. Read-only. */
 class FinanceAuditController extends Controller
 {
-    const ACTIONS = ['void_receipt' => 'Payment reversed', 'cancel_bill' => 'Bill cancelled', 'restore_bill' => 'Bill restored', 'update_entry' => 'Entry edited', 'delete_entry' => 'Entry deleted'];
+    const ACTIONS = ['void_receipt' => 'Payment reversed', 'cancel_bill' => 'Bill cancelled', 'restore_bill' => 'Bill restored', 'update_entry' => 'Entry edited', 'delete_entry' => 'Entry deleted', 'correct_discount' => 'Discount corrected'];
 
     public function __construct()
     {

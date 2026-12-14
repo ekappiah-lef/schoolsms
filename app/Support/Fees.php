@@ -27,6 +27,15 @@ class Fees
     /** How a payment was made (shown on receipts and the finance dashboard). */
     const METHODS = ['Cash', 'Mobile payment', 'Bank transfer', 'Cheque'];
 
+    const JUST_RECORDED = 'This payment was just recorded.';
+
+    /** The same amount, method and reference saved on this bill in the last few seconds (a double click). */
+    public static function justRecorded(string $table, string $column, int $id, \Illuminate\Http\Request $req): bool
+    {
+        return DB::table($table)->where($column, $id)->where('amt_paid', Money::r($req->amt_paid))->where('method', $req->input('method') ?: 'Cash')
+            ->where('reference', $req->input('reference') ?: null)->where('created_at', '>=', now()->subSeconds(10))->exists();
+    }
+
     /** "new" when the student joined in the given session, otherwise "old". */
     public static function categoryFor(StudentRecord $sr, string $year, ?int $term = null): string
     {
@@ -235,6 +244,8 @@ class Fees
                 $has = Money::r($pr->discount);
                 // An imported bill may already carry this discount with no type set: it is not taken off again.
                 if (!$old && $has >= Money::r($now)) return;
+                // The old type was set for next term only, so it is not in this bill: there is nothing to put back.
+                if ($has < Money::r($was)) $was = 0.0;
                 $most = min(max(self::tuitionBase($pr->payment), $has), $pr->billAmount());
                 $discount = Money::r(min(max($has - $was + $now, 0), $most));
                 $bal = Money::r($pr->billAmount() - $discount - Money::r($pr->amt_paid));
@@ -405,6 +416,7 @@ class Fees
             }
             $k = $key($c->toArray());
             if ($wanted->contains(function ($w) use ($key, $k) { return $key($w) === $k; })) {
+                if ($c->stopped) $c->update(['stopped' => false]);   // chosen again
                 continue;
             }
             // A billed service stays billed: it is marked stopped (not carried into next term).
@@ -910,13 +922,18 @@ class Fees
      */
     public static function applyPayment(int $studentId, float $amount, string $method, ?string $reference = null): array
     {
+        return DB::transaction(function () use ($studentId, $amount, $method, $reference) { return self::applyToBills($studentId, $amount, $method, $reference); });
+    }
+
+    protected static function applyToBills(int $studentId, float $amount, string $method, ?string $reference): array
+    {
         $left = Money::r($amount);
         $applied = [];
 
-        $records = PaymentRecord::where('student_id', $studentId)->with('payment')->get()
+        $records = PaymentRecord::where('student_id', $studentId)->with('payment')->lockForUpdate()->get()
             ->filter(function ($pr) { return $pr->payment; })
             ->sortBy(function ($pr) { return $pr->year.'-'.(int) $pr->payment->term.'-'.str_pad($pr->id, 8, '0', STR_PAD_LEFT); });
-        $charges = OptionalFeeCharge::where('student_id', $studentId)->orderBy('year')->orderBy('id')->get();
+        $charges = OptionalFeeCharge::where('student_id', $studentId)->orderBy('year')->orderBy('id')->lockForUpdate()->get();
 
         // Oldest first by year and term: school fees, then services of the same term.
         [$ty, $tt] = FinancePeriod::termOf(now());

@@ -77,7 +77,8 @@ class NextBills
         }
 
         $stage = $due ? 'due' : (today()->gte($date->copy()->subDays(self::ALERT_DAYS)) ? 'soon' : null);
-        if (!$stage || self::get('next_bills_alerted') === $s['key'].':'.$stage) return 'Waiting for approval.';
+        // Each alert goes once; after the one for the day itself there is no other this term.
+        if (!$stage || in_array(self::get('next_bills_alerted'), [$s['key'].':'.$stage, $s['key'].':due'], true)) return 'Waiting for approval.';
         self::put('next_bills_alerted', $s['key'].':'.$stage);
 
         return self::alert($s['date']);

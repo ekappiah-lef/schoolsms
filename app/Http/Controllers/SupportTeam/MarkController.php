@@ -520,11 +520,23 @@ class MarkController extends Controller
 
         $mks = $req->all();
 
+        // A mark that is not allowed stops the save, so it can never blank the pupil's other marks.
+        foreach ($marks as $mk) {
+            foreach (\App\Support\Assessment::scheme()['parts'] as $box) {
+                $v = $mks[$box['key'].'_'.$mk->id] ?? null;
+                if ($v !== null && $v !== '' && (!is_numeric($v) || $v < 0 || $v > $box['max'])) {
+                    return Qs::json('Check '.optional($mk->user)->name.': '.$box['label'].' must be 0 – '.$box['max'].'. Nothing was saved.', false);
+                }
+            }
+        }
+
         /** Scores, total and grade, following the school's assessment scheme (App\Support\Assessment) **/
         foreach($marks->sortBy('user.name') as $mk)
         {
             $all_st_ids[] = $mk->student_id;
             if ($locked($mk)) continue;   // submitted or approved: only returned students can be changed
+            // Not on the form that was sent: the marks stay as they are.
+            if (!array_filter(\App\Support\Assessment::scheme()['parts'], function ($box) use ($mks, $mk) { return array_key_exists($box['key'].'_'.$mk->id, $mks); })) continue;
 
             $in = [];
             foreach (\App\Support\Assessment::scheme()['parts'] as $box) {

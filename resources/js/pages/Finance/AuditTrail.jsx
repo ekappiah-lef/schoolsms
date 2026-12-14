@@ -145,6 +145,14 @@ function Details({ r }) {
             </div>
         );
     }
+    if (r.action === 'correct_discount') {
+        return (
+            <div className="text-xs text-fg-muted">
+                <div className="font-medium text-fg">School fees</div>
+                Discount: <span className="line-through">{String(b.discount ?? '—')}</span> → <span className="text-fg">{String(r.after?.discount ?? '—')}</span>
+            </div>
+        );
+    }
     if (r.action === 'update_entry') {
         const a = r.after ?? {};
         const changed = Object.keys(FIELD).filter((k) => String(b[k] ?? '') !== String(a[k] ?? ''));

@@ -480,7 +480,11 @@ class UserController extends Controller
 
         $user = $this->user->find($id);
 
-        if($user->user_type == 'teacher' && $this->userTeachesSubject($user)) {
+        if ($user->user_type == 'parent' && \DB::table('student_records')->where('my_parent_id', $user->id)->exists()) {
+            return back()->with('pop_error', 'This parent has children on record, so they cannot be deleted.');
+        }
+
+        if($this->userTeachesSubject($user)) {
             return back()->with('pop_error', __('msg.del_teacher'));
         }
 

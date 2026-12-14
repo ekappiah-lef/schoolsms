@@ -196,7 +196,7 @@ class FinanceSummary
             'byType' => $types,
             'services' => collect(OptionalFeeCharge::GROUPS)->map(function ($label, $g) use ($services) {
                 $s = $services[$g] ?? ['amount' => 0, 'paid' => 0, 'students' => []];
-                return ['group' => $g, 'label' => $label, 'students' => count($s['students']), 'url' => route('finance.services', $g)] + self::triple($s['amount'], $s['paid']);
+                return ['group' => $g, 'label' => $label, 'students' => count($s['students']), 'url' => $g === 'direct' ? route('finance.direct_bills') : route('finance.services', $g)] + self::triple($s['amount'], $s['paid']);
             })->values()->all(),
         ];
     }

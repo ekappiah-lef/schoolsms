@@ -8,6 +8,7 @@ use App\Helpers\Ui;
 use App\Http\Controllers\Controller;
 use App\Models\FinanceTransaction;
 use App\Support\TermSelection;
+use App\Support\FinanceLog;
 use App\Support\FinanceSummary;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -60,11 +61,15 @@ class FinanceTransactionController extends Controller
         $t = FinanceTransaction::findOrFail($id);
         $fields = ['type', 'category', 'amount', 'date', 'method', 'reference', 'description'];
         $before = self::snapshot($t, $fields);
-        $t->update($this->validated($req, $t));
-        $after = self::snapshot($t->fresh(), $fields);
-        if ($before != $after) {
-            FinanceLog::add('update_entry', 'finance_transaction', $t->id, ['amount' => \App\Support\Money::r($t->amount), 'before' => $before, 'after' => $after]);
-        }
+        $data = $this->validated($req, $t);
+        // The change and its line in the audit trail are saved together, or not at all.
+        \DB::transaction(function () use ($t, $data, $before, $fields) {
+            $t->update($data);
+            $after = self::snapshot($t->fresh(), $fields);
+            if ($before != $after) {
+                FinanceLog::add('update_entry', 'finance_transaction', $t->id, ['amount' => \App\Support\Money::r($t->amount), 'before' => $before, 'after' => $after]);
+            }
+        });
 
         return Qs::jsonUpdateOk();
     }

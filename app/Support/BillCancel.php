@@ -53,7 +53,7 @@ class BillCancel
             FinanceLog::add('cancel_bill', 'school_bill', $pr->id, [
                 'student_id' => $pr->student_id, 'amount' => $amount, 'reason' => $reason,
                 'before' => ['bill' => $bill, 'kind' => 'school', 'amount' => $amount, 'gross' => $pr->billAmount(), 'discount' => Money::r($pr->discount),
-                    'payment_id' => $pr->payment_id, 'year' => $pr->year, 'ref_no' => $pr->ref_no],
+                    'payment_id' => $pr->payment_id, 'year' => $pr->year, 'ref_no' => $pr->ref_no, 'own_amount' => $pr->amount, 'discount_fixed' => (bool) $pr->discount_fixed],
             ]);
             DB::table('cancelled_bills')->updateOrInsert(
                 ['student_id' => $pr->student_id, 'payment_id' => $pr->payment_id, 'year' => $pr->year],
@@ -100,9 +100,15 @@ class BillCancel
                 self::forget();
                 $rec = PaymentRecord::firstOrCreate(['student_id' => $log->student_id, 'payment_id' => $b['payment_id'], 'year' => $b['year']]);
                 $rec->update(['ref_no' => $rec->ref_no ?: ($b['ref_no'] ?? mt_rand(100000, 99999999))]);
+                // As it was: its own amount and the discount set on it (earlier cancellations kept the figures, not the flags).
+                $fixed = $b['discount_fixed'] ?? null;
+                $sr = StudentRecord::where('user_id', $log->student_id)->first();
+                if ($fixed === null) $fixed = Money::r($b['discount'] ?? 0) > 0 && !($sr && $sr->fee_discount_id);
+                $own = array_key_exists('own_amount', $b) ? $b['own_amount'] : (Money::r($b['gross'] ?? $rec->billAmount()) !== $rec->billAmount() ? $b['gross'] : null);
+                $rec->update(['amount' => $own, 'discount_fixed' => $fixed] + ($fixed ? ['discount' => Money::r($b['discount'] ?? 0)] : []));
                 $owed = max($rec->billAmount() - Money::r($rec->discount), 0);
                 $rec->update(['amt_paid' => 0, 'paid' => $owed <= 0 ? 1 : 0, 'balance' => $owed]);
-                if ($sr = StudentRecord::where('user_id', $log->student_id)->first()) Fees::applyDiscount($sr, $b['year']);
+                if ($sr) Fees::applyDiscount($sr, $b['year']);
             } else {
                 OptionalFeeCharge::create(array_merge((array) ($b['row'] ?? []), ['amt_paid' => 0]));
             }

@@ -19,7 +19,18 @@ class OptionalFeeController extends Controller
 
     public function pay(Request $req, $id)
     {
-        $c = OptionalFeeCharge::findOrFail($id);
+        $done = \DB::transaction(function () use ($req, $id) { return $this->recordPayment($req, $id); });
+        if (!is_array($done)) return $done;
+        [$c, $receipt] = $done;
+        \App\Support\ClearEnroll::studentChanged((int) $c->student_id, \App\Support\Money::r($req->amt_paid), 'OF-'.str_pad($receipt->id, 6, '0', STR_PAD_LEFT));
+
+        return response()->json(['ok' => true, 'msg' => __('msg.update_ok'), 'receipt' => ReceiptController::urls('optional', $receipt->id), 'sent' => ReceiptController::autoSend('optional', $receipt->id)]);
+    }
+
+    /** Returns [charge, receipt], or the response that refuses the payment. The charge is held, so two payments saved together both count. */
+    protected function recordPayment(Request $req, $id)
+    {
+        $c = OptionalFeeCharge::lockForUpdate()->findOrFail($id);
         $req->validate([
             'amt_paid' => 'required|'.Money::rule().'|min:0.01|max:'.max($c->balance, 0.01),
             'method' => 'nullable|in:'.implode(',', \App\Support\Fees::METHODS),
@@ -27,6 +38,12 @@ class OptionalFeeController extends Controller
             'paid_on' => 'nullable|date|before_or_equal:today',
         ], ['paid_on.before_or_equal' => 'The date paid cannot be in the future.'], ['amt_paid' => 'Amount paid']);
 
+        if ($c->balance <= 0) {
+            return response()->json(['message' => 'This bill is already fully paid.', 'errors' => ['amt_paid' => ['This bill is already fully paid.']]], 422);
+        }
+        if (\App\Support\Fees::justRecorded('optional_fee_receipts', 'charge_id', (int) $c->id, $req)) {
+            return response()->json(['message' => \App\Support\Fees::JUST_RECORDED, 'errors' => ['amt_paid' => [\App\Support\Fees::JUST_RECORDED]]], 422);
+        }
         $c->amt_paid = Money::r($c->amt_paid + $req->amt_paid);
         $c->save();
 
@@ -39,9 +56,7 @@ class OptionalFeeController extends Controller
             'reference' => $req->input('reference') ?: null,
             'paid_on' => $req->input('paid_on') ?: null,
         ]);
-        \App\Support\ClearEnroll::studentChanged((int) $c->student_id, \App\Support\Money::r($req->amt_paid), 'OF-'.str_pad($receipt->id, 6, '0', STR_PAD_LEFT));
-
-        return response()->json(['ok' => true, 'msg' => __('msg.update_ok'), 'receipt' => ReceiptController::urls('optional', $receipt->id), 'sent' => ReceiptController::autoSend('optional', $receipt->id)]);
+        return [$c, $receipt];
     }
 
     /** Reverse every payment on a charge (administrators only, with a reason); receipts go to the audit trail. */

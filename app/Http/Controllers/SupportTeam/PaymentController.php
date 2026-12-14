@@ -315,7 +315,19 @@ class PaymentController extends Controller
 
     public function pay_now(Request $req, $pr_id)
     {
-        $pr = $this->pay->findRecord($pr_id);
+        // One payment on a bill at a time: the bill is held until this one is recorded, so two saved together both count.
+        $done = \DB::transaction(function () use ($req, $pr_id) { return $this->recordPayment($req, $pr_id); });
+        if (!is_array($done)) return $done;
+        [$pr, $receipt] = $done;
+        // ClearEnroll gets the student's new balance (after the page has answered).
+        \App\Support\ClearEnroll::studentChanged((int) $pr->student_id, \App\Support\Money::r($req->amt_paid), 'SF-'.str_pad($receipt->id, 6, '0', STR_PAD_LEFT));
+        return response()->json(['ok' => true, 'msg' => __('msg.update_ok'), 'receipt' => ReceiptController::urls('school', $receipt->id), 'sent' => ReceiptController::autoSend('school', $receipt->id)]);
+    }
+
+    /** Returns [bill, receipt], or the response that refuses the payment. */
+    protected function recordPayment(Request $req, $pr_id)
+    {
+        $pr = \App\Models\PaymentRecord::lockForUpdate()->findOrFail($pr_id);
         $payment = $this->pay->find($pr->payment_id);
         // A payment is at least 0.01 (cedis and pesewas) and no more than what is still owed on the bill.
         $owed = Money::r(max($pr->billAmount() - $pr->discount - $pr->amt_paid, 0));
@@ -327,6 +339,9 @@ class PaymentController extends Controller
         ], ['paid_on.before_or_equal' => 'The date paid cannot be in the future.', 'amt_paid.max' => 'Only '.Money::fmt($owed).' is owed on this bill.', 'amt_paid.regex' => 'Enter the amount with at most 2 decimals, e.g. 100.50.'], ['amt_paid' => 'Amount Paid']);
         if ($owed <= 0) {
             return response()->json(['message' => 'This bill is already fully paid.', 'errors' => ['amt_paid' => ['This bill is already fully paid.']]], 422);
+        }
+        if (\App\Support\Fees::justRecorded('receipts', 'pr_id', (int) $pr->id, $req)) {
+            return response()->json(['message' => \App\Support\Fees::JUST_RECORDED, 'errors' => ['amt_paid' => [\App\Support\Fees::JUST_RECORDED]]], 422);
         }
         $d['amt_paid'] = $amt_p = Money::r($pr->amt_paid + $req->amt_paid);
         // Amount owed is the fee less the student's tuition discount.
@@ -343,10 +358,7 @@ class PaymentController extends Controller
         $d2['reference'] = $req->input('reference') ?: null;
         $d2['paid_on'] = $req->input('paid_on') ?: null;
 
-        $receipt = $this->pay->createReceipt($d2);
-        // ClearEnroll gets the student's new balance (after the page has answered).
-        \App\Support\ClearEnroll::studentChanged((int) $pr->student_id, \App\Support\Money::r($req->amt_paid), 'SF-'.str_pad($receipt->id, 6, '0', STR_PAD_LEFT));
-        return response()->json(['ok' => true, 'msg' => __('msg.update_ok'), 'receipt' => ReceiptController::urls('school', $receipt->id), 'sent' => ReceiptController::autoSend('school', $receipt->id)]);
+        return [$pr, $this->pay->createReceipt($d2)];
     }
 
     public function manage($class_id = NULL)
@@ -614,6 +626,11 @@ class PaymentController extends Controller
     {
         if (!Qs::userIsSuperAdmin() && \App\Models\PaymentRecord::where('payment_id', $id)->exists()) {
             return back()->with('flash_danger', 'Students have been billed this fee: only the super admin can delete it.');
+        }
+        // Deleting a fee takes its bills and receipts with it, so one with payments is kept.
+        if (\App\Models\PaymentRecord::where('payment_id', $id)->where('amt_paid', '>', 0)->exists()
+            || \DB::table('receipts as r')->join('payment_records as p', 'p.id', '=', 'r.pr_id')->where('p.payment_id', $id)->exists()) {
+            return back()->with('flash_danger', 'Payments have been made on this fee, so it cannot be deleted.');
         }
         $this->pay->find($id)->delete();
 

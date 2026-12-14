@@ -747,7 +747,7 @@ class SmokeTest extends TestCase
             $this->assertSame($n, $logs());
 
             \App\Support\SchoolConfig::set('features', ['auto_send_receipts']);
-            $this->actingAs($acc)->postJson($url, ['amt_paid' => 10])->assertOk()->assertJson(['sent' => true]);
+            $this->actingAs($acc)->postJson($url, ['amt_paid' => 11])->assertOk()->assertJson(['sent' => true]);
             $this->assertGreaterThan($n, $logs());
         } finally {
             \Illuminate\Support\Facades\DB::rollBack();
