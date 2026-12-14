@@ -59,12 +59,12 @@ export default function FeeStatement({ school, student, session, invoice, nextIn
                             )}
                             {online && (
                                 <div className="mt-4">
-                                    <OnlinePay url={online.url} maxAmount={invoice.total} test={online.test} />
+                                    <OnlinePay url={online.url} maxAmount={invoice.early?.total ?? invoice.total} test={online.test} />
                                 </div>
                             )}
                             {!online && momo && (
                                 <div className="mt-4">
-                                    <MomoPay url={momo.url} maxAmount={invoice.total} test={momo.test} onPaid={() => setTimeout(() => window.location.reload(), 2500)} />
+                                    <MomoPay url={momo.url} maxAmount={invoice.early?.total ?? invoice.total} test={momo.test} onPaid={() => setTimeout(() => window.location.reload(), 2500)} />
                                 </div>
                             )}
                         </section>
@@ -75,6 +75,16 @@ export default function FeeStatement({ school, student, session, invoice, nextIn
                     {nextInvoice && (
                         <section className="border-t border-border p-6">
                             <TermInvoice invoice={nextInvoice} />
+                            {online && (
+                                <div className="mt-4">
+                                    <OnlinePay url={online.url} maxAmount={nextInvoice.payable} test={online.test} />
+                                </div>
+                            )}
+                            {!online && momo && (
+                                <div className="mt-4">
+                                    <MomoPay url={momo.url} maxAmount={nextInvoice.payable} test={momo.test} onPaid={() => setTimeout(() => window.location.reload(), 2500)} />
+                                </div>
+                            )}
                         </section>
                     )}
 

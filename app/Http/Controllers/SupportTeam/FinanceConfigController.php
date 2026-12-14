@@ -73,6 +73,8 @@ class FinanceConfigController extends Controller
                     'students' => (int) ($routeUse[$r->id] ?? 0),
                 ];
             })->values(),
+            'discountItems' => collect(FeeDiscount::ITEMS)->map(function ($items, $group) { return ['label' => $group, 'items' => collect($items)->map(function ($l, $k) { return ['key' => $k, 'label' => $l]; })->values()]; })->values(),
+            'early' => $this->earlyPaymentProps(),
             'discounts' => FeeDiscount::orderBy('next_term_only')->orderBy('name')->get()->map(function ($d) {
                 return [
                     'id' => $d->id,
@@ -80,7 +82,9 @@ class FinanceConfigController extends Controller
                     'kind' => $d->kind ?: 'percent',
                     'percent' => (float) $d->percent,
                     'amount' => (float) $d->amount,
-                    'except_pta' => $d->except_pta,
+                    'staff' => $d->staff,
+                    'rates' => (object) $d->rateList(),
+                    'summary' => $d->summary(),
                     'next_term_only' => (bool) $d->next_term_only,
                     'label' => $d->label(),
                     'active' => $d->active,
@@ -113,6 +117,7 @@ class FinanceConfigController extends Controller
                 'route' => route('finance.routes.update', ':id'),
                 'notices' => route('finance.notices'),
                 'discounts' => route('finance.discounts.store'),
+                'early' => route('finance.early_payment'),
                 'discount' => route('finance.discounts.update', ':id'),
                 'fee_setup' => route('payments.index'),
                 'fee_create' => route('payments.create'),
@@ -207,11 +212,11 @@ class FinanceConfigController extends Controller
     public function updateDiscount(Request $req, $fee_discount)
     {
         $d = FeeDiscount::findOrFail($fee_discount);
-        $old = [$d->kind, (float) $d->percent, (float) $d->amount, (bool) $d->next_term_only, (bool) $d->except_pta];
-        $d->update($this->validateDiscount($req, $d->id));
+        $old = [$d->kind, $d->rateList(), (float) $d->amount, (bool) $d->next_term_only];
+        $d->update($this->validateDiscount($req, $d));
 
         // A new rate changes what students on this discount owe this session (bills with their own discount stay).
-        if ($old !== [$d->kind, (float) $d->percent, (float) $d->amount, (bool) $d->next_term_only, (bool) $d->except_pta]) {
+        if ($old != [$d->kind, $d->rateList(), (float) $d->amount, (bool) $d->next_term_only]) {
             StudentRecord::where('grad', 0)->where('fee_discount_id', $d->id)->get()->each(function ($sr) {
                 Fees::applyDiscount($sr);
             });
@@ -232,21 +237,64 @@ class FinanceConfigController extends Controller
         return back()->with('flash_success', __('msg.del_ok'));
     }
 
-    protected function validateDiscount(Request $req, $id = null): array
+    /** A percentage for each item covered ("rates"), or a fixed amount off tuition for an older type. */
+    protected function validateDiscount(Request $req, ?FeeDiscount $was = null): array
     {
+        $fixed = $req->input('kind') === 'fixed';
+        $rates = json_decode((string) $req->input('rates'), true);
+        if (!is_array($rates) && $req->filled('percent')) $rates = ['tuition' => $req->input('percent')];
+        $keys = array_merge(...array_values(array_map('array_keys', FeeDiscount::ITEMS)));
+        $rates = array_filter(array_intersect_key((array) $rates, array_flip($keys)), function ($v) { return $v !== null && $v !== '' && (!is_numeric($v) || (float) $v != 0); });
+        $req->merge(['rates' => $fixed ? null : $rates]);
+        $limits = 'Enter percentages from 0 to 100.';
         $d = $req->validate([
-            'name' => 'required|string|max:100|unique:fee_discounts,name'.($id ? ','.$id : ''),
-            'kind' => 'nullable|in:percent,fixed',
-            'percent' => 'required_unless:kind,fixed|nullable|numeric|min:0.01|max:100',
-            'amount' => 'required_if:kind,fixed|nullable|'.Money::rule().'|min:0.01',
-        ], [], ['percent' => 'Percentage', 'amount' => 'Amount']);
-        $d['kind'] = $d['kind'] ?? 'percent';
-        if ($d['kind'] === 'fixed') { $d['percent'] = 0; } else { $d['amount'] = null; $d['percent'] = round((float) $d['percent'], 2); }
-        $d['next_term_only'] = $req->boolean('next_term_only');
-        $d['except_pta'] = !$d['next_term_only'] && $req->boolean('except_pta');
-        $d['active'] = $req->boolean('active', true);
+            'name' => 'required|string|max:100|unique:fee_discounts,name'.($was ? ','.$was->id : ''),
+            'rates' => $fixed ? 'nullable' : 'required|array|min:1',
+            'rates.*' => 'numeric|min:0.01|max:100',
+            'amount' => ($fixed ? 'required|' : 'nullable|').Money::rule().'|min:0.01',
+        ], ['rates.required' => 'Enter a percentage for at least one item.', 'rates.*.numeric' => $limits, 'rates.*.min' => $limits, 'rates.*.max' => $limits], ['amount' => 'Amount']);
+        $clean = $fixed ? null : array_map(function ($v) { return round((float) $v, 2); }, $rates);
 
-        return $d;
+        return [
+            'name' => $d['name'], 'kind' => $fixed ? 'fixed' : 'percent', 'amount' => $fixed ? $d['amount'] : null,
+            'rates' => $clean, 'percent' => $clean ? max($clean) : 0,
+            'next_term_only' => $req->has('next_term_only') ? $req->boolean('next_term_only') : (bool) optional($was)->next_term_only,
+            'staff' => $req->has('staff') ? $req->boolean('staff') : (bool) optional($was)->staff,
+            'active' => $req->boolean('active', true),
+        ];
+    }
+
+    /** Early payment for this term or next term, as set. */
+    protected function earlyPaymentProps(): array
+    {
+        $year = Qs::getCurrentSession();
+        $term = \App\Support\Fees::termNow($year);
+        [$nYear, $nTerm] = \App\Support\Fees::nextTerm($year, $term);
+        $name = function ($y, $t) { return ['1st', '2nd', '3rd'][$t - 1].' Term '.str_replace('-', ' – ', $y); };
+        $s = \App\Support\EarlyPayment::setting();
+        $terms = [['value' => $nYear.':'.$nTerm, 'label' => $name($nYear, $nTerm)], ['value' => $year.':'.$term, 'label' => $name($year, $term)]];
+        if ($s && !in_array($s['year'].':'.$s['term'], array_column($terms, 'value'), true)) $s = null;
+
+        return ['terms' => $terms, 'term' => $s ? $s['year'].':'.$s['term'] : $nYear.':'.$nTerm, 'percent' => $s ? (float) $s['percent'] : null, 'pay_by' => $s['pay_by'] ?? null];
+    }
+
+    public function saveEarlyPayment(Request $req)
+    {
+        if ($req->boolean('remove')) {
+            \App\Support\EarlyPayment::save(null);
+            return Qs::json('Early payment removed.', true);
+        }
+        $d = $req->validate([
+            'term' => ['required', \Illuminate\Validation\Rule::in(array_column($this->earlyPaymentProps()['terms'], 'value'))],
+            'percent' => 'required|numeric|min:0.01|max:100',
+            'pay_by' => ['required', 'date_format:Y-m-d', function ($a, $v, $fail) {
+                if ($v < now()->toDateString()) $fail('This date has passed.');
+            }],
+        ], [], ['term' => 'Term', 'percent' => 'Off tuition', 'pay_by' => 'Pay by']);
+        [$year, $term] = explode(':', $d['term']);
+        \App\Support\EarlyPayment::save(['year' => $year, 'term' => (int) $term, 'percent' => round((float) $d['percent'], 2), 'pay_by' => $d['pay_by']]);
+
+        return Qs::json('Early payment saved.', true);
     }
 
     public function saveNotices(Request $req)

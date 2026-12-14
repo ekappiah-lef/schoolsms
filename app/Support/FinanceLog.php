@@ -46,6 +46,10 @@ class FinanceLog
                 $total += \App\Support\Money::r($r->amt_paid);
             }
             DB::table('receipts')->where('pr_id', $pr->id)->delete();
+            if (optional($pr->payment)->term) {
+                EarlyPayment::revoke((int) $pr->student_id, $pr->year, (int) $pr->payment->term);
+                $pr->refresh();
+            }
             $owed = max($pr->billAmount() - \App\Support\Money::r($pr->discount), 0);
             $pr->update(['amt_paid' => 0, 'paid' => $owed <= 0 ? 1 : 0, 'balance' => $owed]);
             ClearEnroll::studentChanged((int) $pr->student_id);

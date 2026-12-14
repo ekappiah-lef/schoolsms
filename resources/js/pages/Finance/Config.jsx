@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { toast } from 'sonner';
+import { format } from 'date-fns';
 import { Bus, CircleAlert, CircleCheck, FileText, Music2, NotebookText, Pencil, Plus, Trash2, Upload, Utensils, X } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader, RowIconButton } from '@/components/app/module';
@@ -10,8 +11,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Textarea } from '@/components/ui/input';
-import { Segmented, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog, Modal } from '@/components/ui/dialog';
+import { DatePicker } from '@/components/ui/date-picker';
 import { submitForm } from '@/lib/http';
 import { cn, formatMoney } from '@/lib/utils';
 
@@ -26,7 +29,7 @@ const GROUP_HINTS = {
  * Finance configuration: prices for additional services and bus routes, the
  * school-fee breakdowns, and what the admission notices contain.
  */
-export default function FinanceConfig({ session, groups, options, routes, discounts, schoolFees, notices, urls, byLevel = false, classTypes = [], termDays = '' }) {
+export default function FinanceConfig({ session, groups, options, routes, discounts, discountItems, early, schoolFees, notices, urls, byLevel = false, classTypes = [], termDays = '' }) {
     const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('tab') || 'services');
     const [confirm, confirmDialog] = useConfirmAction();
     const reload = (only) => router.reload({ only, preserveScroll: true });
@@ -88,7 +91,7 @@ export default function FinanceConfig({ session, groups, options, routes, discou
                     </TabsContent>
 
                     <TabsContent value="discounts">
-                        <Discounts rows={discounts} urls={urls} confirm={confirm} onSaved={() => reload(['discounts'])} />
+                        <Discounts rows={discounts} items={discountItems} early={early} urls={urls} confirm={confirm} onSaved={() => reload(['discounts', 'early'])} />
                     </TabsContent>
 
                     <TabsContent value="fees">
@@ -437,37 +440,108 @@ function BusRoutes({ rows, urls, confirm, onSaved }) {
     );
 }
 
-function Discounts({ rows, urls, confirm, onSaved }) {
-    const empty = { name: '', kind: 'percent', percent: '', amount: '', next_term_only: false, except_pta: false, active: true };
-    const [form, setForm] = useState(empty);
-    const [editingId, setEditingId] = useState(null);
+const EMPTY_DISCOUNT = { name: '', kind: 'percent', rates: {}, amount: '', staff: false, active: true };
+
+/** Early payment for a term, then the discount types; each is added and changed in a pop-up. */
+function Discounts({ rows, items, early, urls, confirm, onSaved }) {
+    const [editing, setEditing] = useState(null);   // null = closed, {} = new, or the row
+
+    return (
+        <div className="space-y-6">
+            <EarlyPayment early={early} url={urls.early} onSaved={onSaved} />
+            <Panel
+                title="Discounts"
+                flush
+                actions={
+                    <Button variant="primary" onClick={() => setEditing({})}>
+                        <Plus />
+                        New discount
+                    </Button>
+                }
+            >
+                {rows.length ? (
+                    <ul className="divide-y divide-border">
+                        {rows.map((d) => (
+                            <li key={d.id} className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 transition-colors hover:bg-muted/40 sm:flex-nowrap', !d.active && 'opacity-60')}>
+                                <button type="button" onClick={() => setEditing(d)} className="focus-ring min-w-0 flex-1 basis-full rounded-md text-left sm:basis-auto">
+                                    <span className="flex flex-wrap items-center gap-2 font-semibold">
+                                        {d.name}
+                                        {d.staff && <Badge tone="primary">Staff</Badge>}
+                                        {d.next_term_only && <Badge>Next term only</Badge>}
+                                        {!d.active && <Badge>Inactive</Badge>}
+                                    </span>
+                                    <span className="mt-2 block space-y-1.5">
+                                        {d.summary.map((s) => (
+                                            <span key={s.rate} className="flex items-baseline gap-3 text-sm">
+                                                <span className="tabular w-14 shrink-0 rounded-md bg-primary-soft px-1.5 py-0.5 text-center text-xs font-semibold text-primary-hover">{s.rate}</span>
+                                                <span className="text-fg-muted">{s.items.join(', ')}</span>
+                                            </span>
+                                        ))}
+                                    </span>
+                                </button>
+                                <div className="w-20 shrink-0 sm:text-right">
+                                    <div className="tabular text-lg font-semibold leading-none">{d.students}</div>
+                                    <div className="mt-1 text-xs text-fg-muted">{d.students === 1 ? 'student' : 'students'}</div>
+                                </div>
+                                <div className="ml-auto flex shrink-0 gap-0.5 sm:ml-0">
+                                    <RowIconButton icon={Pencil} title="Edit" onClick={() => setEditing(d)} />
+                                    <RowIconButton
+                                        icon={Trash2}
+                                        title="Delete"
+                                        tone="danger"
+                                        onClick={() =>
+                                            confirm({
+                                                title: `Delete ${d.name}?`,
+                                                description: d.students
+                                                    ? `${d.students} students have this discount, so it will be made inactive instead. They keep it until their record is changed.`
+                                                    : 'It will no longer be offered.',
+                                                confirmLabel: d.students ? 'Make inactive' : 'Delete',
+                                                method: 'delete',
+                                                url: urls.discount.replace(':id', d.id),
+                                            })
+                                        }
+                                    />
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <EmptyState compact title="No discounts yet" />
+                )}
+            </Panel>
+            {editing && <DiscountForm key={editing.id ?? 'new'} row={editing} groups={items} urls={urls} onClose={() => setEditing(null)} onSaved={onSaved} />}
+        </div>
+    );
+}
+
+/** One discount type: a percentage beside each item it covers. */
+function DiscountForm({ row, groups, urls, onClose, onSaved }) {
+    const [form, setForm] = useState(() => ({
+        ...EMPTY_DISCOUNT,
+        ...(row.id ? { name: row.name, kind: row.kind, rates: Object.fromEntries(Object.entries(row.rates).map(([k, v]) => [k, String(v)])), amount: row.kind === 'fixed' ? String(row.amount) : '', staff: row.staff, active: row.active } : {}),
+    }));
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
-
-    const cancel = () => {
-        setEditingId(null);
-        setErrors({});
-        setForm(empty);
-    };
+    const bad = (v) => v !== undefined && v !== '' && !(Number(v) >= 0 && Number(v) <= 100);
 
     const submit = async (e) => {
         e.preventDefault();
         const errs = {};
         if (!form.name.trim()) errs.name = 'Enter a name.';
-        const pct = Number(form.percent);
-        const amt = Number(form.amount);
-        if (form.kind === 'percent' && !(pct > 0 && pct <= 100)) errs.percent = 'Enter a percentage up to 100.';
-        if (form.kind === 'fixed' && !(amt > 0)) errs.amount = 'Enter the amount.';
+        if (form.kind === 'fixed') {
+            if (!(Number(form.amount) > 0)) errs.amount = 'Enter the amount.';
+        } else if (Object.values(form.rates).some(bad)) errs.rates = 'Enter percentages from 0 to 100.';
+        else if (!Object.values(form.rates).some((v) => Number(v) > 0)) errs.rates = 'Enter a percentage for at least one item.';
         setErrors(errs);
         if (Object.keys(errs).length) return;
         setBusy(true);
-        const payload = { name: form.name.trim(), kind: form.kind, percent: form.kind === 'percent' ? pct : '', amount: form.kind === 'fixed' ? amt : '', next_term_only: form.next_term_only ? 1 : 0, except_pta: form.except_pta ? 1 : 0, active: form.active ? 1 : 0 };
-        const r = editingId ? await submitForm(urls.discount.replace(':id', editingId), payload, { method: 'put' }) : await submitForm(urls.discounts, payload);
+        const payload = { name: form.name.trim(), kind: form.kind, rates: JSON.stringify(form.rates), amount: form.kind === 'fixed' ? form.amount : '', staff: form.staff ? 1 : 0, active: form.active ? 1 : 0 };
+        const r = row.id ? await submitForm(urls.discount.replace(':id', row.id), payload, { method: 'put' }) : await submitForm(urls.discounts, payload);
         setBusy(false);
         if (r.ok) {
-            toast.success(editingId ? `${payload.name} updated` : `${payload.name} added`);
-            cancel();
+            toast.success(`${payload.name} saved`);
             onSaved();
+            onClose();
         } else {
             setErrors(r.errors ?? {});
             toast.error(r.errors ? Object.values(r.errors)[0] : r.message);
@@ -475,130 +549,166 @@ function Discounts({ rows, urls, confirm, onSaved }) {
     };
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-            <Panel title="Discounts" flush>
-                {rows.length ? (
-                    <table className="w-full text-left">
-                        <thead>
-                            <tr className="border-b border-border bg-canvas text-2xs font-semibold uppercase text-fg-muted">
-                                <th className="h-9 px-4">Discount</th>
-                                <th className="h-9 px-3 text-right">Off</th>
-                                <th className="h-9 px-3 text-right">Students</th>
-                                <th className="h-9 w-24 px-4" />
-                            </tr>
-                        </thead>
-                        <tbody className="tabular">
-                            {rows.map((d) => (
-                                <tr key={d.id} className={cn('border-b border-border last:border-0', editingId === d.id && 'bg-primary-soft/30', !d.active && 'opacity-60')}>
-                                    <td className="px-4 py-2.5 font-medium">
-                                        {d.name}
-                                        {!d.active && (
-                                            <Badge className="ml-2" shape="tag">
-                                                Inactive
-                                            </Badge>
-                                        )}
-                                    </td>
-                                    <td className="whitespace-nowrap px-3 text-right font-semibold">{d.label}</td>
-                                    <td className="px-3 text-right text-fg-muted">{d.students}</td>
-                                    <td className="px-4 text-right">
-                                        <div className="flex justify-end gap-0.5">
-                                            <RowIconButton
-                                                icon={Pencil}
-                                                title="Edit"
-                                                onClick={() => {
-                                                    setEditingId(d.id);
-                                                    setErrors({});
-                                                    setForm({ name: d.name, kind: d.kind, percent: d.kind === 'percent' ? String(d.percent) : '', amount: d.kind === 'fixed' ? String(d.amount) : '', next_term_only: d.next_term_only, except_pta: d.except_pta, active: d.active });
-                                                }}
-                                            />
-                                            <RowIconButton
-                                                icon={Trash2}
-                                                title="Delete"
-                                                tone="danger"
-                                                onClick={() =>
-                                                    confirm({
-                                                        title: `Delete ${d.name}?`,
-                                                        description: d.students
-                                                            ? `${d.students} students have this discount, so it will be made inactive instead. They keep it until their record is changed.`
-                                                            : 'It will no longer be offered.',
-                                                        confirmLabel: d.students ? 'Make inactive' : 'Delete',
-                                                        method: 'delete',
-                                                        url: urls.discount.replace(':id', d.id),
-                                                    })
-                                                }
-                                            />
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+        <Modal
+            open
+            onOpenChange={(o) => !o && !busy && onClose()}
+            title={row.id ? 'Edit discount' : 'New discount'}
+            className="top-[5vh] max-w-3xl"
+            footer={
+                <>
+                    <Button onClick={onClose} disabled={busy}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" form="discount-form" variant="primary" loading={busy}>
+                        Save discount
+                    </Button>
+                </>
+            }
+        >
+            <form id="discount-form" onSubmit={submit} className="scrollbar-thin -mx-5 max-h-[68vh] space-y-6 overflow-y-auto px-5 pb-1">
+                <Labeled label="Name" error={errors.name}>
+                    <Input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} invalid={!!errors.name} />
+                </Labeled>
+                {form.kind === 'fixed' ? (
+                    <Labeled label="Off tuition (GHS)" error={errors.amount}>
+                        <Input className="tabular" type="number" step="0.01" min={0.01} inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} invalid={!!errors.amount} />
+                    </Labeled>
                 ) : (
-                    <EmptyState compact title="No discounts yet" />
+                    groups.map((g) => (
+                        <fieldset key={g.label}>
+                            <legend className="mb-2 text-sm font-semibold">{g.label}</legend>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {g.items.map((it) => {
+                                    const v = form.rates[it.key] ?? '';
+                                    const on = Number(v) > 0;
+                                    return (
+                                        <label
+                                            key={it.key}
+                                            className={cn('flex h-12 cursor-text items-center justify-between gap-3 rounded-lg border pl-3.5 pr-2 text-sm transition-colors', bad(v) ? 'border-danger' : on ? 'border-primary/40 bg-primary-soft/40 font-medium' : 'border-border')}
+                                        >
+                                            <span>{it.label}</span>
+                                            <span className="flex items-center gap-1.5 text-fg-muted">
+                                                <input
+                                                    type="number"
+                                                    min={0}
+                                                    max={100}
+                                                    step="0.01"
+                                                    inputMode="decimal"
+                                                    placeholder="0"
+                                                    aria-label={`${it.label} %`}
+                                                    value={v}
+                                                    onChange={(e) => setForm({ ...form, rates: { ...form.rates, [it.key]: e.target.value } })}
+                                                    className="tabular h-8 w-20 rounded-md border-0 bg-surface px-2 text-right text-sm font-semibold text-fg shadow-field placeholder:font-normal placeholder:text-fg-subtle focus:shadow-[0_0_0_2px_rgb(var(--primary))] focus:outline-none"
+                                                />
+                                                %
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </fieldset>
+                    ))
                 )}
-            </Panel>
-
-            <form onSubmit={submit} className="panel h-fit p-5">
-                <div className="mb-4 flex items-center justify-between">
-                    <h3 className="text-base font-semibold">{editingId ? 'Edit discount' : 'Add a discount'}</h3>
-                    {editingId && (
-                        <Button size="icon-sm" variant="ghost" aria-label="Cancel editing" onClick={cancel}>
-                            <X />
-                        </Button>
-                    )}
-                </div>
-                <div className="space-y-4">
-                    <Labeled label="Name" error={errors.name}>
-                        <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Staff child" invalid={!!errors.name} />
-                    </Labeled>
-                    <Labeled label="Applies to">
-                        <Select
-                            clearable={false}
-                            value={form.except_pta ? 'except_pta' : 'tuition'}
-                            onChange={(v) => setForm({ ...form, except_pta: v === 'except_pta', next_term_only: v === 'except_pta' ? false : form.next_term_only })}
-                            options={[
-                                { value: 'tuition', label: 'Tuition' },
-                                { value: 'except_pta', label: 'All except PTA' },
-                            ]}
-                        />
-                    </Labeled>
-                    <Labeled label="Type">
-                        <Segmented
-                            value={form.kind}
-                            onChange={(v) => setForm({ ...form, kind: v })}
-                            options={[
-                                { value: 'percent', label: 'Percentage' },
-                                { value: 'fixed', label: 'Fixed amount' },
-                            ]}
-                        />
-                    </Labeled>
-                    {form.kind === 'percent' ? (
-                        <Labeled label="Percentage" error={errors.percent}>
-                            <Input className="tabular" type="number" step="0.01" min={0.01} max={100} inputMode="decimal" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} invalid={!!errors.percent} />
-                        </Labeled>
-                    ) : (
-                        <Labeled label="Amount" error={errors.amount}>
-                            <Input className="tabular" type="number" step="0.01" min={0.01} inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} invalid={!!errors.amount} />
-                        </Labeled>
-                    )}
-                    {!form.except_pta && (
-                        <label className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={form.next_term_only} onCheckedChange={(v) => setForm({ ...form, next_term_only: v === true })} />
-                            Next term's fees only
-                        </label>
-                    )}
-                    {editingId && (
-                        <label className="flex items-center gap-2 text-sm">
+                {errors.rates && <p className="text-xs text-danger-fg">{errors.rates}</p>}
+                <div className="flex flex-wrap gap-x-8 gap-y-3">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        <Checkbox checked={form.staff} onCheckedChange={(v) => setForm({ ...form, staff: v === true })} />
+                        Staff children
+                    </label>
+                    {row.id && (
+                        <label className="flex items-center gap-2 text-sm font-medium">
                             <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
-                            Available for new students
+                            Active
                         </label>
                     )}
                 </div>
-                <Button type="submit" variant="primary" className="mt-5 w-full" loading={busy}>
-                    {editingId ? 'Save discount' : 'Add discount'}
-                </Button>
             </form>
-        </div>
+        </Modal>
+    );
+}
+
+function EarlyPayment({ early, url, onSaved }) {
+    const [asking, setAsking] = useState(false);
+    const [form, setForm] = useState({ term: early.term, percent: early.percent ? String(early.percent) : '', pay_by: early.pay_by ?? '' });
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(false);
+
+    const submit = async (e) => {
+        e.preventDefault();
+        const errs = {};
+        if (!(Number(form.percent) > 0 && Number(form.percent) <= 100)) errs.percent = 'Enter a percentage up to 100.';
+        if (!form.pay_by) errs.pay_by = 'Choose the last date.';
+        else if (form.pay_by < format(new Date(), 'yyyy-MM-dd')) errs.pay_by = 'This date has passed.';
+        setErrors(errs);
+        if (Object.keys(errs).length) return;
+        setBusy(true);
+        const r = await submitForm(url, form);
+        setBusy(false);
+        if (r.ok) {
+            toast.success(r.message);
+            onSaved();
+        } else {
+            setErrors(r.errors ?? {});
+            toast.error(r.errors ? Object.values(r.errors)[0] : r.message);
+        }
+    };
+
+    const turnOff = async () => {
+        setBusy(true);
+        const r = await submitForm(url, { remove: 1 });
+        setBusy(false);
+        setAsking(false);
+        r.ok ? toast.success(r.message) : toast.error(r.message);
+        if (!r.ok) return;
+        setForm((f) => ({ ...f, percent: '', pay_by: '' }));
+        onSaved();
+    };
+
+    return (
+        <form onSubmit={submit}>
+            <Panel
+                title={
+                    <span className="flex items-center gap-2">
+                        Early payment
+                        {early.percent ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}
+                    </span>
+                }
+            >
+                <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto]">
+                    <Labeled label="Term" error={errors.term}>
+                        <Select value={form.term} onChange={(v) => v && setForm({ ...form, term: v })} options={early.terms} clearable={false} />
+                    </Labeled>
+                    <Labeled label="Off tuition (%)" error={errors.percent}>
+                        <Input className="tabular" type="number" step="0.01" min={0.01} max={100} inputMode="decimal" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} invalid={!!errors.percent} />
+                    </Labeled>
+                    <Labeled label="Pay by" error={errors.pay_by}>
+                        <DatePicker value={form.pay_by} onChange={(v) => setForm({ ...form, pay_by: v })} defaultMonth={new Date()} fromYear={new Date().getFullYear()} toYear={new Date().getFullYear() + 1} invalid={!!errors.pay_by} />
+                    </Labeled>
+                    <div className="flex gap-2 lg:pt-[26px]">
+                        <Button type="submit" variant="primary" loading={busy}>
+                            Save
+                        </Button>
+                        {early.percent ? (
+                            <Button
+                                type="button"
+                                onClick={() => setAsking(true)}
+                            >
+                                Turn off
+                            </Button>
+                        ) : null}
+                    </div>
+                </div>
+            </Panel>
+            <ConfirmDialog
+                open={asking}
+                onOpenChange={(o) => !busy && setAsking(o)}
+                title="Turn off early payment?"
+                description="Students who already paid early keep their discount."
+                confirmLabel="Turn off"
+                loading={busy}
+                onConfirm={turnOff}
+            />
+        </form>
     );
 }
 

@@ -103,6 +103,11 @@ export function SchoolFeesInvoice({ records, onPaid, confirm, actions }) {
                                                             {CATEGORY[r.category] ? ` · ${CATEGORY[r.category]}` : ''}
                                                             {r.items.length ? ` · ${r.items.length} items` : ''}
                                                         </span>
+                                                        {r.early && (
+                                                            <span className="mt-0.5 block text-xs font-medium text-success-fg">
+                                                                {formatMoney(r.early.amount)} by {r.early.by}
+                                                            </span>
+                                                        )}
                                                         {r.discount > 0 && (
                                                             <span className="mt-0.5 block text-xs text-success-fg">
                                                                 {formatMoney(r.gross)} less {formatMoney(r.discount)} discount
@@ -114,7 +119,7 @@ export function SchoolFeesInvoice({ records, onPaid, confirm, actions }) {
                                             <td className="px-3 text-right">{formatMoney(r.amount)}</td>
                                             <td className="px-3 text-right text-success-fg">{formatMoney(r.paid)}</td>
                                             <td className={cn('px-3 text-right font-semibold', r.balance > 0 ? 'text-danger-fg' : 'text-success-fg')}>{formatMoney(r.balance)}</td>
-                                            {payable && <td className="px-3 py-2">{r.balance > 0 ? <PayInline title={r.title} balance={r.balance} url={r.urls.pay} onPaid={onPaid} /> : <Badge tone="success">Paid</Badge>}</td>}
+                                            {payable && <td className="px-3 py-2">{r.balance > 0 ? <PayInline title={r.title} balance={r.balance} early={r.early} url={r.urls.pay} onPaid={onPaid} /> : <Badge tone="success">Paid</Badge>}</td>}
                                             <td className="px-4 text-right">
                                                 {r.urls && (
                                                     <RowMenu
@@ -376,14 +381,17 @@ function ReceiptMenu({ urls, number }) {
 /** Amount field + Pay button. The balance after payment is shown as you type. */
 export const PAY_METHODS = ['Cash', 'Mobile payment', 'Bank transfer', 'Cheque'];
 
-export function PayInline({ title, balance, url, onPaid }) {
+export function PayInline({ title, balance: owed, early, url, onPaid }) {
     const [value, setValue] = useState('');
     const [method, setMethod] = useState('Cash');
     const [txn, setTxn] = useState('');
     const today = new Date().toLocaleDateString('en-CA');
     const [paidOn, setPaidOn] = useState(today);
     const [processing, setProcessing] = useState(false);
+    // Paid by the early payment date, the reduced amount clears the bill.
     const amount = Number(value);
+    const balance = early && paidOn <= early.date && amount >= early.amount ? early.amount : owed;
+    const full = early && paidOn <= early.date ? early.amount : owed;
     const invalid = value !== '' && (!Number.isFinite(amount) || amount < 0.01 || amount > balance || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6);
     const after = value !== '' && !invalid ? Math.round((balance - amount) * 100) / 100 : null;
 
@@ -457,7 +465,7 @@ export function PayInline({ title, balance, url, onPaid }) {
                     />
                     <button
                         type="button"
-                        onClick={() => setValue(String(balance))}
+                        onClick={() => setValue(String(full))}
                         className="absolute right-1 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-2xs font-semibold uppercase text-primary hover:bg-primary-soft"
                     >
                         Full
@@ -475,7 +483,7 @@ export function PayInline({ title, balance, url, onPaid }) {
 }
 
 /** The current term's invoice: this term's fees, any balance brought forward, and the total due now. */
-export function TermInvoice({ invoice, sendUrl }) {
+export function TermInvoice({ invoice, sendUrl, billUrl, onBilled }) {
     const [sending, setSending] = useState(false);
     if (!invoice) return null;
     const itemised = !!invoice.itemised;
@@ -486,6 +494,13 @@ export function TermInvoice({ invoice, sendUrl }) {
         setSending(false);
         r.ok ? toast.success(r.message) : toast.error(r.message);
     };
+    const bill = async () => {
+        setSending(true);
+        const r = await submitForm(billUrl, {});
+        setSending(false);
+        r.ok ? toast.success(r.message) : toast.error(r.message);
+        if (r.ok) onBilled?.();
+    };
 
     return (
         <Panel
@@ -495,6 +510,10 @@ export function TermInvoice({ invoice, sendUrl }) {
                 sendUrl ? (
                     <Button size="sm" onClick={send} disabled={sending}>
                         {sending ? 'Sending…' : 'Send to parent'}
+                    </Button>
+                ) : billUrl && !invoice.billed ? (
+                    <Button size="sm" onClick={bill} disabled={sending}>
+                        Bill school fees now
                     </Button>
                 ) : null
             }
@@ -538,12 +557,35 @@ export function TermInvoice({ invoice, sendUrl }) {
                             <td className="px-4 py-2 text-right font-medium text-success-fg">{formatMoney(invoice.credit)}</td>
                         </tr>
                     )}
-                    <tr className="bg-canvas">
-                        <td colSpan={span} className="px-4 py-3 font-semibold">
-                            Total due
-                        </td>
-                        <td className={cn('px-4 py-3 text-right text-lg font-semibold', invoice.total > 0 ? 'text-danger-fg' : 'text-success-fg')}>{formatMoney(invoice.total)}</td>
-                    </tr>
+                    {invoice.early ? (
+                        <>
+                            <tr className="border-b border-border">
+                                <td colSpan={span} className="px-4 py-2">
+                                    Early payment discount
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-2 text-right text-success-fg">−{formatMoney(invoice.early.off)}</td>
+                            </tr>
+                            <tr className="border-b border-border bg-success-soft/40">
+                                <td colSpan={span} className="px-4 py-3 font-semibold">
+                                    Pay by {invoice.early.by}
+                                </td>
+                                <td className="px-4 py-3 text-right text-lg font-semibold text-success-fg">{formatMoney(invoice.early.total)}</td>
+                            </tr>
+                            <tr className="bg-canvas">
+                                <td colSpan={span} className="px-4 py-3 font-semibold">
+                                    After {invoice.early.by}
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold">{formatMoney(invoice.early.after)}</td>
+                            </tr>
+                        </>
+                    ) : (
+                        <tr className="bg-canvas">
+                            <td colSpan={span} className="px-4 py-3 font-semibold">
+                                Total due
+                            </td>
+                            <td className={cn('px-4 py-3 text-right text-lg font-semibold', invoice.total > 0 ? 'text-danger-fg' : 'text-success-fg')}>{formatMoney(invoice.total)}</td>
+                        </tr>
+                    )}
                 </tfoot>
             </table>
             {itemised && <p className="border-t border-border px-4 py-2 text-xs text-fg-muted">Discount: {invoice.itemised}</p>}

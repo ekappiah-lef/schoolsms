@@ -68,7 +68,7 @@ class MomoController extends Controller
         if (!$sr) {
             return Qs::json('Student not found.', false);
         }
-        $due = Fees::termInvoice($studentId)['total'];
+        $due = Fees::mostPayable($sr);
         $req->validate([
             'phone' => 'required|string|max:20',
             'amount' => 'required|'.Money::rule().'|min:0.01|max:'.max($due, 0.01),

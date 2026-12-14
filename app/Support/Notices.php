@@ -212,7 +212,8 @@ class Notices
             .$invoice['label']."\n\n"
             .(empty($invoice['next']) ? 'This term: ' : 'Next term: ').$money($invoice['current']['balance'])."\n"
             .($invoice['forward']['total'] > 0 ? (empty($invoice['next']) ? 'Previous balance: ' : 'Still owed: ').$money($invoice['forward']['total'])."\n" : '')
-            .'Total due: '.$money($invoice['total'])."\n\n"
+            .(empty($invoice['early']) ? 'Total due: '.$money($invoice['total'])
+                : 'Pay by '.$invoice['early']['by'].': '.$money($invoice['early']['total'])."\nAfter ".$invoice['early']['by'].': '.$money($invoice['early']['after']))."\n\n"
             .'View & pay: '.$url;
         foreach ($to['phones'] as $phone) {
             $log('sms', $phone, self::sms($phone, $sms));

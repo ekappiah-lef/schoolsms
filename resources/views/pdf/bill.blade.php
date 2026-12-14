@@ -76,7 +76,13 @@
         @if(($invoice['credit'] ?? 0) > 0)
             <tr><td colspan="{{ $span }}">Credit</td><td class="r">GHS {{ $money($invoice['credit']) }}</td></tr>
         @endif
-        <tr class="total"><td colspan="{{ $span }}">Total due</td><td class="r">GHS {{ $money($invoice['total']) }}</td></tr>
+        @if(!empty($invoice['early']))
+            <tr><td colspan="{{ $span }}">Early payment discount</td><td class="r">-{{ $money($invoice['early']['off']) }}</td></tr>
+            <tr class="total"><td colspan="{{ $span }}">Pay by {{ $invoice['early']['by'] }}</td><td class="r">GHS {{ $money($invoice['early']['total']) }}</td></tr>
+            <tr><td colspan="{{ $span }}" class="b">After {{ $invoice['early']['by'] }}</td><td class="r b">GHS {{ $money($invoice['early']['after']) }}</td></tr>
+        @else
+            <tr class="total"><td colspan="{{ $span }}">Total due</td><td class="r">GHS {{ $money($invoice['total']) }}</td></tr>
+        @endif
     </table>
     @if($itemised)<p class="muted" style="margin: 10px 5px 0;">Discount: {{ $invoice['itemised'] }}</p>@endif
 

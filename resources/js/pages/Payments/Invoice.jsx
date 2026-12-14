@@ -13,8 +13,9 @@ import { FeeTotals, MomoPay, PaystackPrompt, OptionalFeesInvoice, PaymentHistory
 /** A student's two invoices (school fees with breakdown, additional services) and payments. */
 export default function PaymentsInvoice({ student, year, years, statement, invoice, nextInvoice, parentPhone, momoTest, urls }) {
     const [confirm, confirmDialog] = useConfirmAction();
-    const reload = () => router.reload({ only: ['statement', 'invoice'], preserveScroll: true });
+    const reload = () => router.reload({ only: ['statement', 'invoice', 'nextInvoice'], preserveScroll: true });
     const scope = year || 'all';
+    const payable = invoice?.early?.total ?? invoice?.total ?? 0;
 
     const copyLink = async () => {
         try {
@@ -68,11 +69,11 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
 
             <div className="space-y-6">
                 <TermInvoice invoice={invoice} sendUrl={urls.sendInvoice} />
-                <TermInvoice invoice={nextInvoice} />
+                <TermInvoice invoice={nextInvoice} billUrl={urls.billNext} onBilled={reload} />
                 {urls.paystack ? (
-                    <PaystackPrompt url={urls.paystack} maxAmount={invoice?.total ?? 0} defaultPhone={parentPhone} onPaid={reload} />
+                    <PaystackPrompt url={urls.paystack} maxAmount={payable} defaultPhone={parentPhone} onPaid={reload} />
                 ) : (
-                    <MomoPay url={urls.momo} maxAmount={invoice?.total ?? 0} defaultPhone={parentPhone} test={momoTest} staff onPaid={reload} />
+                    <MomoPay url={urls.momo} maxAmount={payable} defaultPhone={parentPhone} test={momoTest} staff onPaid={reload} />
                 )}
                 <FeeTotals
                     school={statement.school.totals}

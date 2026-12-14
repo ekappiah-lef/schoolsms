@@ -17,7 +17,7 @@ class PaystackController extends Controller
     {
         $sr = StudentRecord::where('user_id', (int) $student)->with('user')->first();
         abort_unless($sr, 404);
-        $due = Fees::termInvoice($sr->user_id)['total'];
+        $due = Fees::mostPayable($sr);
         $req->validate(['amount' => 'required|'.Money::rule().'|min:1|max:'.max($due, 1)],
             ['amount.max' => 'The amount cannot be more than what is owed ('.Money::fmt($due).').'], ['amount' => 'Amount']);
 
@@ -36,7 +36,7 @@ class PaystackController extends Controller
         if (!\App\Helpers\Qs::userIsTeamAccount()) return \App\Helpers\Qs::json(__('msg.denied'), false);
         $sr = StudentRecord::where('user_id', (int) $id)->with('user')->first();
         abort_unless($sr, 404);
-        $due = Fees::termInvoice($sr->user_id)['total'];
+        $due = Fees::mostPayable($sr);
         $d = $req->validate([
             'phone' => 'required|string|max:20',
             'network' => 'required|in:mtn,vod,atl',

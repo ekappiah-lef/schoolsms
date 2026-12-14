@@ -1,5 +1,6 @@
 import { Bus, Music2, NotebookText, Utensils } from 'lucide-react';
 import { cn, formatMoney } from '@/lib/utils';
+import { discountOnService } from '@/lib/discounts';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/tabs';
@@ -8,12 +9,12 @@ export const EMPTY_SERVICES = { feeding: [], extracurricular: [], sales: [], bus
 
 const ICONS = { feeding: Utensils, extracurricular: Music2, sales: NotebookText };
 
-/** The chosen services as invoice lines: [{ group, label, amount }]. */
-export function selectedServiceLines(catalogue, value) {
+/** The chosen services as invoice lines, after the student's discount: [{ group, label, amount }]. */
+export function selectedServiceLines(catalogue, value, discount) {
     const lines = [];
     (catalogue?.groups ?? []).forEach((g) => {
         g.options.forEach((o) => {
-            if ((value[g.key] ?? []).map(Number).includes(o.id)) lines.push({ group: g.label, label: o.name, amount: o.amount });
+            if ((value[g.key] ?? []).map(Number).includes(o.id)) lines.push({ group: g.label, label: o.name, key: g.key === 'extracurricular' ? 'clubs' : g.key === 'sales' ? o.discount_key : g.key, amount: o.amount });
         });
     });
     const route = (catalogue?.routes ?? []).find((r) => String(r.id) === String(value.bus_route_id));
@@ -21,14 +22,15 @@ export function selectedServiceLines(catalogue, value) {
     if (route && dir) {
         lines.splice(lines.filter((l) => l.group === 'Feeding').length, 0, {
             group: 'Bus',
+            key: 'bus',
             label: `${route.name} (${dir.label})`,
             amount: value.bus_direction === 'both' ? route.both : route.one_way,
         });
     }
-    return lines;
+    return lines.map((l) => ({ ...l, amount: l.amount - discountOnService(discount, l.key, l.label, l.amount) }));
 }
 
-export const servicesTotal = (catalogue, value) => selectedServiceLines(catalogue, value).reduce((t, l) => t + l.amount, 0);
+export const servicesTotal = (catalogue, value, discount) => selectedServiceLines(catalogue, value, discount).reduce((t, l) => t + l.amount, 0);
 
 /**
  * Additional services on the admission/edit form: feeding, bus, extra-curricular

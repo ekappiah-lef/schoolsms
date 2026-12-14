@@ -198,6 +198,7 @@ Route::group(['middleware' => 'auth'], function () {
             Route::delete('cancel/{kind}/{id}', 'PaymentController@cancelBill')->where('kind', 'school|optional')->name('payments.cancel_bill');
             Route::post('pay_now/{id}', 'PaymentController@pay_now')->name('payments.pay_now');
             Route::post('invoice/{id}/send', 'PaymentController@sendInvoice')->name('payments.send_invoice');
+            Route::post('invoice/{id}/bill-next', 'PaymentController@billNext')->name('payments.bill_next');
             Route::post('invoice/{id}/momo', '\App\Http\Controllers\MomoController@staffStart')->name('payments.momo');
             Route::post('invoice/{id}/paystack', '\App\Http\Controllers\PaystackController@staffCharge')->name('payments.paystack');
             Route::post('paystack/otp/{reference}', '\App\Http\Controllers\PaystackController@otp')->name('paystack.otp');
@@ -264,6 +265,7 @@ Route::group(['middleware' => 'auth'], function () {
             Route::post('discounts', 'FinanceConfigController@storeDiscount')->name('finance.discounts.store');
             Route::put('discounts/{fee_discount}', 'FinanceConfigController@updateDiscount')->name('finance.discounts.update');
             Route::delete('discounts/{fee_discount}', 'FinanceConfigController@destroyDiscount')->name('finance.discounts.destroy');
+            Route::post('early-payment', 'FinanceConfigController@saveEarlyPayment')->name('finance.early_payment');
         });
 
         /*************** Pins *****************/

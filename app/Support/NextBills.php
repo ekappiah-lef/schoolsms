@@ -51,6 +51,14 @@ class NextBills
             'approved' => self::get('next_bills_approved') === $key, 'sent' => self::get('next_bills_sent') === $key];
     }
 
+    /** Whether next term's bills are out (approved or sent), so parents can see and pay them. */
+    public static function released(): bool
+    {
+        $s = self::status();
+
+        return $s && ($s['approved'] || $s['sent']);
+    }
+
     public static function approve(bool $yes): void
     {
         $s = self::status();

@@ -1,3 +1,4 @@
+import { discountOnFee } from '@/lib/discounts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { format } from 'date-fns';
@@ -238,7 +239,7 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
             const next = { ...d, [field]: value };
             if (field === 'my_class_id' && value !== d.my_class_id) next.section_id = '';
             // Staff child and the staff children's discount go together.
-            const staffType = (options.discounts ?? []).find((o) => o.except_pta);
+            const staffType = (options.discounts ?? []).find((o) => o.staff);
             if (staffType && field === 'staff_child') next.fee_discount_id = value ? String(staffType.id) : String(d.fee_discount_id) === String(staffType.id) ? '' : d.fee_discount_id;
             if (staffType && field === 'fee_discount_id') next.staff_child = String(value) === String(staffType.id);
             if (SHOW_LGA && field === 'state_id' && value !== d.state_id) next.lga_id = '';
@@ -307,13 +308,7 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
 
     // School fees this student will be billed (new admissions get "new student" fees).
     const discount = (options.discounts ?? []).find((d) => String(d.id) === String(data.fee_discount_id));
-    // Tuition share of a fee: its "Tuition" items, or the whole fee when it is not itemised.
-    const tuitionOf = (f) => (f.items.length ? f.items.filter((i) => /tuition/i.test(i.name)).reduce((t, i) => t + i.amount, 0) : f.amount);
-    const discountOn = (f) => {
-        if (!discount) return 0;
-        const t = discount.except_pta ? f.amount - f.items.filter((i) => /^(PTA|PARENTTEACHER)/.test(i.name.toUpperCase().replace(/[^A-Z]/g, ''))).reduce((s, i) => s + i.amount, 0) : tuitionOf(f);
-        return discount.kind === 'fixed' ? Math.min(discount.amount, t) : Math.round(t * discount.percent) / 100;
-    };
+    const discountOn = (f) => discountOnFee(discount, f);
     const standingDiscounts = (options.discounts ?? []).filter((d) => !d.next_term_only);
     const nextDiscounts = (options.discounts ?? []).filter((d) => d.next_term_only);
 
@@ -670,7 +665,7 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
             <ParentStep data={data} set={set} err={err} parents={opt.parents} />
         );
 
-    const services = selectedServiceLines(options.services, data.services);
+    const services = selectedServiceLines(options.services, data.services, discount);
     const parentLabel =
         data.parent_mode === 'existing'
             ? label(opt.parents, data.my_parent_id) || 'Not chosen'
@@ -748,7 +743,7 @@ export default function StudentForm({ mode, options, initial, initialLgas, curre
                                     ))}
                                     <div className="grid grid-cols-[1fr_auto] gap-4 bg-muted/60 px-3 py-2 text-sm font-semibold">
                                         <span>Total this term</span>
-                                        <span className="tabular">{formatMoney(schoolFees.reduce((t, f) => t + f.amount - discountOn(f), 0) + servicesTotal(options.services, data.services))}</span>
+                                        <span className="tabular">{formatMoney(schoolFees.reduce((t, f) => t + f.amount - discountOn(f), 0) + servicesTotal(options.services, data.services, discount))}</span>
                                     </div>
                                 </ReviewBlock>
 

@@ -82,7 +82,7 @@ export default function AssignServices({ session, students, student, catalogue, 
         setServices(servicesFor(t));
     };
     // Staff child and the staff children's discount go together.
-    const staffType = (discounts ?? []).find((d) => d.except_pta);
+    const staffType = (discounts ?? []).find((d) => d.staff);
     const tickStaff = (on) => {
         setStaffChild(on);
         if (staffType && on) setDiscount(String(staffType.id));

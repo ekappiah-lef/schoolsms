@@ -144,6 +144,7 @@ class PaymentController extends Controller
                 'momoTest' => config('momo.driver') === 'fake',
                 'urls' => [
                     'sendInvoice' => route('payments.send_invoice', Qs::hash($st_id)),
+                    'billNext' => route('payments.bill_next', Qs::hash($st_id)),
                     'momo' => \App\Support\MoMo::configured() ? route('payments.momo', Qs::hash($st_id)) : null,
                     'paystack' => \App\Support\Paystack::configured() ? route('payments.paystack', Qs::hash($st_id)) : null,
                     'all' => route('payments.invoice', Qs::hash($st_id)),
@@ -153,6 +154,16 @@ class PaymentController extends Controller
                 ],
             ];
         }, 'pages.support_team.payments.invoice', $d);
+    }
+
+    /** Bill next term's school fees to this student now, so they can be paid before the term starts. */
+    public function billNext($st_id)
+    {
+        $sr = $this->student->findByUserId($st_id)->first();
+        if (!$sr) return Qs::json(__('msg.srnf'), false);
+        $made = Fees::billNextTerm($sr);
+
+        return Qs::json($made ? 'Next term\'s school fees billed.' : 'There is nothing to bill for next term yet.', (bool) $made);
     }
 
     /** Email + SMS the current term's invoice (with balance brought forward) to one student's parent. */
@@ -330,7 +341,18 @@ class PaymentController extends Controller
         $pr = \App\Models\PaymentRecord::lockForUpdate()->findOrFail($pr_id);
         $payment = $this->pay->find($pr->payment_id);
         // A payment is at least 0.01 (cedis and pesewas) and no more than what is still owed on the bill.
-        $owed = Money::r(max($pr->billAmount() - $pr->discount - $pr->amt_paid, 0));
+        $owedOn = function () use ($pr) { return Money::r(max($pr->billAmount() - $pr->discount - $pr->amt_paid, 0)); };
+        $owed = $owedOn();
+        if ($owed > 0 && \App\Support\Fees::justRecorded('receipts', 'pr_id', (int) $pr->id, $req)) {
+            return response()->json(['message' => \App\Support\Fees::JUST_RECORDED, 'errors' => ['amt_paid' => [\App\Support\Fees::JUST_RECORDED]]], 422);
+        }
+        // Paid by the early payment date and completing the reduced school fees: the discount comes off first
+        // (undone with everything else when the payment is refused below).
+        if ($owed > 0 && $payment->term && is_numeric($req->amt_paid) && strtotime($req->input('paid_on') ?: 'today') !== false
+            && \App\Support\EarlyPayment::award((int) $pr->student_id, $pr->year, (int) $payment->term, Money::r($req->amt_paid), \Carbon\Carbon::parse($req->input('paid_on') ?: 'today'))) {
+            $pr->refresh();
+            $owed = $owedOn();
+        }
         $this->validate($req, [
             'amt_paid' => 'required|'.Money::rule().'|min:0.01|max:'.max($owed, 0.01),
             'method' => 'nullable|in:'.implode(',', Fees::METHODS),
@@ -339,9 +361,6 @@ class PaymentController extends Controller
         ], ['paid_on.before_or_equal' => 'The date paid cannot be in the future.', 'amt_paid.max' => 'Only '.Money::fmt($owed).' is owed on this bill.', 'amt_paid.regex' => 'Enter the amount with at most 2 decimals, e.g. 100.50.'], ['amt_paid' => 'Amount Paid']);
         if ($owed <= 0) {
             return response()->json(['message' => 'This bill is already fully paid.', 'errors' => ['amt_paid' => ['This bill is already fully paid.']]], 422);
-        }
-        if (\App\Support\Fees::justRecorded('receipts', 'pr_id', (int) $pr->id, $req)) {
-            return response()->json(['message' => \App\Support\Fees::JUST_RECORDED, 'errors' => ['amt_paid' => [\App\Support\Fees::JUST_RECORDED]]], 422);
         }
         $d['amt_paid'] = $amt_p = Money::r($pr->amt_paid + $req->amt_paid);
         // Amount owed is the fee less the student's tuition discount.

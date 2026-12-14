@@ -64,7 +64,7 @@ export function CommandMenu({ open, onOpenChange, nav, searchStudents }) {
         <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
             <DialogPrimitive.Portal>
                 <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-900/40 data-[state=open]:animate-fade-in" />
-                <DialogPrimitive.Content className="fixed left-1/2 top-[14vh] z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in">
+                <DialogPrimitive.Content className="fixed inset-x-0 mx-auto top-[14vh] z-50 w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in">
                     <DialogPrimitive.Title className="sr-only">Quick find</DialogPrimitive.Title>
                     <DialogPrimitive.Description className="sr-only">Search pages and students</DialogPrimitive.Description>
                     <Command shouldFilter loop>

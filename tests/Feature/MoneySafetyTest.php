@@ -16,6 +16,8 @@ use Tests\TestCase;
 /** Payments, cancelled bills, services and marks: nothing is lost, doubled or blanked. */
 class MoneySafetyTest extends TestCase
 {
+    const STAFF = ['tuition' => 100, 'extracurricular' => 100, 'medical' => 100, 'toiletries' => 100, 'maintenance' => 100, 'mock' => 100, 'admission' => 100, 'feeding' => 50];
+
     private $sr;
     private $t1;
     private $third;
@@ -217,7 +219,7 @@ class MoneySafetyTest extends TestCase
             $p->update(['amount' => $p->amount + 50]);
         }
         $this->t1->refresh();
-        $this->as('super_admin')->postJson(route('finance.discounts.store'), ['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => 1])->assertOk();
+        $this->as('super_admin')->postJson(route('finance.discounts.store'), ['name' => 'Staff safety', 'kind' => 'percent', 'staff' => 1, 'rates' => json_encode(self::STAFF)])->assertOk();
         $staff = FeeDiscount::where('name', 'Staff safety')->first();
         $this->assertSame('100%', $staff->label());
         $this->assertNull(Fees::termInvoice($this->sr->user_id)['itemised']);
@@ -274,7 +276,7 @@ class MoneySafetyTest extends TestCase
         $t2->items()->create(['name' => 'P.T.A', 'amount' => 50, 'sort' => 2]);
         $t2->update(['amount' => 1550]);
         $pr = PaymentRecord::create(['student_id' => $this->sr->user_id, 'payment_id' => $t2->id, 'year' => $t2->year, 'amount' => 1550, 'discount' => 1550, 'discount_fixed' => true, 'amt_paid' => 0, 'balance' => 0, 'paid' => 1]);
-        $staff = FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => true, 'active' => true]);
+        $staff = FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'rates' => self::STAFF, 'staff' => true, 'active' => true]);
         $this->sr->update(['fee_discount_id' => $staff->id]);
         Fees::changeDiscountNextTerm($this->sr->fresh());
         $this->assertEquals([1500, 50, 0], [$pr->fresh()->discount, $pr->fresh()->balance, $pr->fresh()->paid]);
@@ -282,8 +284,8 @@ class MoneySafetyTest extends TestCase
 
     public function test_ticking_staff_child_brings_the_staff_discount_and_unticking_takes_it_off()
     {
-        $staff = FeeDiscount::where('except_pta', true)->where('active', true)->orderBy('id')->first()
-            ?: FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'except_pta' => true, 'active' => true]);
+        $staff = FeeDiscount::where('staff', true)->where('active', true)->orderBy('id')->first()
+            ?: FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'rates' => self::STAFF, 'staff' => true, 'active' => true]);
         $save = function ($tick, $discount) {
             $this->as('super_admin')->postJson(route('finance.assign.save'), ['student' => Qs::hash($this->sr->user_id), 'term' => 'next', 'services' => '{}', 'discount' => $discount, 'staff_child' => $tick])->assertOk();
             $sr = $this->sr->fresh();
@@ -294,5 +296,136 @@ class MoneySafetyTest extends TestCase
         $this->assertSame([0, false], $save(0, $staff->id));
         $this->assertSame([$staff->id, true], $save(0, $staff->id));   // the discount chosen on its own ticks it
         $this->assertSame([$this->third->id, false], $save(0, $this->third->id));
+    }
+
+    private function early(string $by, float $percent = 5, int $term = 1): void
+    {
+        $this->as('super_admin')->postJson(route('finance.early_payment'), ['term' => $this->t1->year.':'.$term, 'percent' => $percent, 'pay_by' => $by])->assertOk();
+    }
+
+    private function pay(PaymentRecord $pr, $amount, ?string $on = null)
+    {
+        Carbon::setTestNow(now()->addMinute());
+
+        return $this->as('accountant')->postJson(route('payments.pay_now', Qs::hash($pr->id)), ['amt_paid' => $amount, 'method' => 'Cash', 'paid_on' => $on]);
+    }
+
+    public function test_each_item_service_and_shop_sale_has_its_own_discount()
+    {
+        $url = route('finance.discounts.store');
+        $this->as('super_admin')->postJson($url, ['name' => 'Empty safety', 'kind' => 'percent', 'rates' => '{}'])->assertStatus(422);
+        $this->as('super_admin')->postJson($url, ['name' => 'Big safety', 'kind' => 'percent', 'rates' => '{"tuition":150}'])->assertStatus(422);
+        $this->as('super_admin')->postJson($url, ['name' => 'Mixed safety', 'kind' => 'percent', 'rates' => '{"tuition":"10","medical":"50","feeding":"20","books":"25","bus":""}'])->assertOk();
+        $d = FeeDiscount::where('name', 'Mixed safety')->first();
+        $this->assertEquals(['tuition' => 10, 'medical' => 50, 'feeding' => 20, 'books' => 25], $d->rateList());
+        $this->assertSame(['50%', '25%', '20%', '10%'], array_column($d->summary(), 'rate'));
+
+        $bill = $this->unpaid();
+        $this->sr->update(['fee_discount_id' => $d->id]);
+        Fees::changeDiscount($this->sr->fresh(), null);
+        $this->assertEquals([250, 1050], [$bill->fresh()->discount, $bill->fresh()->balance]);   // 100 tuition + 150 medical
+
+        $year = $this->t1->year;
+        $lunch = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Safety lunch', 'amount' => 800, 'active' => true]);
+        Fees::syncOptional($this->sr->user_id, $year, ['feeding' => [$lunch->id]]);
+        $charge = \App\Models\OptionalFeeCharge::where(['student_id' => $this->sr->user_id, 'fee_option_id' => $lunch->id])->first();
+        $this->assertEquals([640, 160], [$charge->amount, $charge->discount]);
+        foreach (['Books & stationery' => [75, 25], 'Other' => [100, 0]] as $category => $want) {
+            $item = \App\Models\InventoryItem::create(['name' => "Safety $category", 'category' => $category, 'price' => 100, 'stock' => 5, 'active' => true]);
+            $sale = Fees::sell($this->sr->user_id, $year, $item, 1);
+            $this->assertEquals($want, [$sale->amount, $sale->discount]);
+        }
+    }
+
+    public function test_a_lunch_already_priced_for_staff_children_is_not_halved_again()
+    {
+        $staff = FeeDiscount::create(['name' => 'Staff safety', 'kind' => 'percent', 'percent' => 100, 'rates' => self::STAFF, 'staff' => true, 'active' => true]);
+        $this->assertEquals([0, 400], [$staff->offService('feeding', 'DISCOUNTED STAFF CHILDREN LUNCH', 880), $staff->offService('feeding', 'Lunch', 800)]);
+        $lunch = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Safety lunch', 'amount' => 800, 'active' => true]);
+        $this->sr->update(['fee_discount_id' => $staff->id]);
+        Fees::syncOptional($this->sr->user_id, $this->t1->year, ['feeding' => [$lunch->id]]);
+        $row = collect(Fees::termInvoice($this->sr->user_id)['table'])->first(function ($r) { return ($r['gross'] ?? 0) == 800; });
+        $this->assertEquals([400, 400], [$row['discount'], $row['balance']]);
+    }
+
+    public function test_fees_paid_in_full_by_the_date_get_the_early_payment_discount()
+    {
+        $by = now()->addDays(10)->toDateString();
+        $pr = $this->unpaid();
+        $this->early($by);
+        $e = Fees::termInvoice($this->sr->user_id)['early'];
+        $this->assertEquals([50, 1250, 1300], [$e['off'], $e['total'], $e['after']]);
+        $this->assertEquals(1250, Fees::statement($this->sr->user_id)['school']['records'][0]['early']['amount']);
+
+        $this->pay($pr, 1000)->assertOk();
+        $this->assertEquals([0, 300], [$pr->fresh()->early_discount, $pr->fresh()->balance]);
+        $this->pay($pr, 251)->assertStatus(422);   // more than the reduced amount
+        $this->assertEquals(0, $pr->fresh()->early_discount);
+        $this->pay($pr, 250)->assertOk();
+        $pr->refresh();
+        $this->assertEquals([50, 50, 0, 1], [$pr->early_discount, $pr->discount, $pr->balance, $pr->paid]);
+        $this->assertNull(Fees::termInvoice($this->sr->user_id)['early']);
+
+        // A nightly recalculation keeps it; reversing the payments puts the full price back.
+        Fees::applyDiscount($this->sr->fresh(), $pr->year);
+        $this->assertEquals([50, 0], [$pr->fresh()->discount, $pr->fresh()->balance]);
+        \App\Support\FinanceLog::voidSchoolBill($pr->fresh(), 'Entered in error');
+        $this->assertEquals([0, 0, 1300], [$pr->fresh()->early_discount, $pr->fresh()->discount, $pr->fresh()->balance]);
+    }
+
+    public function test_a_late_payment_is_at_the_full_price_unless_the_money_came_in_time()
+    {
+        Carbon::setTestNow(substr($this->t1->year, 0, 4).'-12-01 09:00:00');
+        $by = now()->addDays(2)->toDateString();
+        $this->early($by);
+        $pr = $this->unpaid();
+        Carbon::setTestNow(now()->addDays(5));
+        $this->assertNull(Fees::termInvoice($this->sr->user_id)['early']);
+        $this->pay($pr, 1250)->assertOk();
+        $this->assertEquals([0, 50], [$pr->fresh()->early_discount, $pr->fresh()->balance]);
+
+        // Recorded late, paid on the last day.
+        DB::table('receipts')->where('pr_id', $pr->id)->delete();
+        $pr->refresh()->update(['amt_paid' => 0, 'balance' => 1300, 'paid' => 0]);
+        $this->pay($pr, 1250, $by)->assertOk();
+        $this->assertEquals([50, 0], [$pr->fresh()->early_discount, $pr->fresh()->balance]);
+    }
+
+    public function test_early_payment_is_on_the_tuition_left_after_the_childs_own_discount()
+    {
+        $this->early(now()->addDays(10)->toDateString());
+        $pr = $this->unpaid();
+        $this->sr->update(['fee_discount_id' => $this->third->id]);
+        Fees::changeDiscount($this->sr->fresh(), null);
+        $e = Fees::termInvoice($this->sr->user_id)['early'];
+        $this->assertEquals([25, 775], [$e['off'], $e['total']]);   // 1,300 less 500, then 5% of the other 500
+        $this->pay($pr, 775)->assertOk();
+        $this->assertEquals([525, 25, 0], [$pr->fresh()->discount, $pr->fresh()->early_discount, $pr->fresh()->balance]);
+    }
+
+    public function test_next_terms_fees_can_be_paid_early_online_only_once_next_terms_bills_are_out()
+    {
+        $this->early(now()->addDays(20)->toDateString(), 5, 2);
+        $sr = $this->sr->fresh();
+        $next = Fees::nextTermBill($sr);
+        $this->assertEquals([60, 1440, 1440, false], [$next['early']['off'], $next['early']['total'], $next['payable'], $next['billed']]);
+
+        $t2 = Payment::where('my_class_id', $sr->my_class_id)->where('term', 2)->first();
+        $this->assertSame(1, Fees::billNextTerm($sr));
+        $this->assertSame(0, Fees::billNextTerm($sr));
+        $pr = PaymentRecord::where(['student_id' => $sr->user_id, 'payment_id' => $t2->id])->first();
+        $this->assertTrue(Fees::nextTermBill($sr)['billed']);
+        Fees::applyPayment($sr->user_id, 1440, 'Mobile payment');
+        $this->assertEquals([60, 1440, 0], [$pr->fresh()->early_discount, $pr->fresh()->amt_paid, $pr->fresh()->balance]);
+    }
+
+    public function test_early_payment_can_be_turned_off()
+    {
+        $this->as('super_admin')->postJson(route('finance.early_payment'), ['term' => $this->t1->year.':1', 'percent' => 5, 'pay_by' => now()->subDay()->toDateString()])->assertStatus(422);
+        $this->early(now()->addDays(10)->toDateString());
+        $this->as('super_admin')->postJson(route('finance.early_payment'), ['remove' => 1])->assertOk();
+        $this->unpaid();
+        $this->assertNull(Fees::termInvoice($this->sr->user_id)['early']);
+        $this->as('teacher')->postJson(route('finance.early_payment'), ['remove' => 1])->assertStatus(302);
     }
 }

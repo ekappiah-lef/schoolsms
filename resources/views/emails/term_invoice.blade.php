@@ -41,7 +41,13 @@
             @if(($invoice['credit'] ?? 0) > 0)
                 <tr><td colspan="{{ $span }}" style="{{ $cell }}">Credit</td><td align="right" style="{{ $cell }}">GH₵ {{ \App\Support\Money::fmt($invoice['credit']) }}</td></tr>
             @endif
-            <tr><td colspan="{{ $span }}" style="padding:12px;border-top:2px solid #131b2e;font-weight:bold;color:#131b2e;font-size:16px;">Total due</td><td align="right" style="padding:12px;border-top:2px solid #131b2e;font-weight:bold;color:#131b2e;font-size:16px;white-space:nowrap;">GH₵ {{ \App\Support\Money::fmt($invoice['total']) }}</td></tr>
+            @if(!empty($invoice['early']))
+                <tr><td colspan="{{ $span }}" style="{{ $cell }}">Early payment discount</td><td align="right" style="{{ $cell }}">-{{ \App\Support\Money::fmt($invoice['early']['off']) }}</td></tr>
+                <tr><td colspan="{{ $span }}" style="padding:12px;border-top:2px solid #131b2e;font-weight:bold;color:#131b2e;font-size:16px;">Pay by {{ $invoice['early']['by'] }}</td><td align="right" style="padding:12px;border-top:2px solid #131b2e;font-weight:bold;color:#131b2e;font-size:16px;white-space:nowrap;">GH₵ {{ \App\Support\Money::fmt($invoice['early']['total']) }}</td></tr>
+                <tr><td colspan="{{ $span }}" style="padding:12px;border-top:1px solid #eceaf4;font-weight:bold;color:#131b2e;font-size:14px;">After {{ $invoice['early']['by'] }}</td><td align="right" style="padding:12px;border-top:1px solid #eceaf4;font-weight:bold;color:#131b2e;font-size:14px;white-space:nowrap;">GH₵ {{ \App\Support\Money::fmt($invoice['early']['after']) }}</td></tr>
+            @else
+                <tr><td colspan="{{ $span }}" style="padding:12px;border-top:2px solid #131b2e;font-weight:bold;color:#131b2e;font-size:16px;">Total due</td><td align="right" style="padding:12px;border-top:2px solid #131b2e;font-weight:bold;color:#131b2e;font-size:16px;white-space:nowrap;">GH₵ {{ \App\Support\Money::fmt($invoice['total']) }}</td></tr>
+            @endif
         </table>
         @if($itemised)<p style="margin:10px 0 0;font-size:13px;color:#777587;">Discount: {{ $invoice['itemised'] }}</p>@endif
         <p style="margin:20px 0;"><a href="{{ $url }}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold;">View and pay online</a></p>

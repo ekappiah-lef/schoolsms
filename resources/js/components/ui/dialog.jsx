@@ -15,7 +15,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
                 <DialogPrimitive.Overlay className={overlay} />
                 <DialogPrimitive.Content
                     className={cn(
-                        'fixed left-1/2 top-[12vh] z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in',
+                        'fixed inset-x-0 mx-auto top-[12vh] z-50 w-[calc(100%-2rem)] max-w-lg rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in',
                         className,
                     )}
                 >
@@ -85,7 +85,7 @@ export function ConfirmDialog({
         <AlertPrimitive.Root open={open} onOpenChange={onOpenChange}>
             <AlertPrimitive.Portal>
                 <AlertPrimitive.Overlay className={overlay} />
-                <AlertPrimitive.Content className="fixed left-1/2 top-[18vh] z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-border bg-surface p-5 shadow-lg data-[state=open]:animate-pop-in">
+                <AlertPrimitive.Content className="fixed inset-x-0 mx-auto top-[18vh] z-50 w-[calc(100%-2rem)] max-w-md rounded-xl border border-border bg-surface p-5 shadow-lg data-[state=open]:animate-pop-in">
                     <AlertPrimitive.Title className="text-md font-semibold">{title}</AlertPrimitive.Title>
                     <AlertPrimitive.Description className="mt-1.5 text-base text-fg-muted">{description}</AlertPrimitive.Description>
                     <div className="mt-5 flex justify-end gap-2">

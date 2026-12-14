@@ -349,26 +349,35 @@ class FinanceSummary
         return $cache[$k] = $best;
     }
 
+    /** How a discount falls on a bill's items when its type does not say: tuition first, P.T.A dues last. Returns the amount off each. */
+    public static function spread(array $items, float $discount): array
+    {
+        $left = (int) round($discount * 100);
+        $rank = function ($k) use ($items) { return ['tuition' => 0, 'pta' => 2][\App\Models\FeeDiscount::itemKey($items[$k][0])] ?? 1; };
+        $order = array_keys($items);
+        usort($order, function ($a, $b) use ($rank) { return $rank($a) <=> $rank($b); });
+        $off = array_fill_keys(array_keys($items), 0.0);
+        foreach ($order as $k) {
+            $cut = min($left, (int) round($items[$k][1] * 100));
+            $off[$k] = $cut / 100;
+            $left -= $cut;
+        }
+
+        return $off;
+    }
+
     /**
      * Split one school bill into its items: [name, amount after discount, paid]. The discount comes off
      * tuition first (then the other items, P.T.A dues last); the payment is shared in proportion to the amounts, with the
      * rounding left-over given out a cedi at a time, so the items always add up to the bill exactly.
      */
-    public static function splitBill(array $items, float $discount, float $paid): array
+    public static function splitBill(array $items, float $discount, float $paid, ?array $offs = null): array
     {
+        $offs = $offs ?? self::spread($items, $discount);
         // Worked in pesewas so the shares add up exactly.
         $items = array_map(function ($i) { return [$i[0], (int) round($i[1] * 100)]; }, $items);
-        $discount = (int) round($discount * 100);
         $paid = (int) round($paid * 100);
-        $order = array_keys($items);
-        $rank = function ($k) use ($items) { return Fees::isPta($items[$k][0]) ? 2 : (stripos($items[$k][0], 'tuition') !== false ? 0 : 1); };
-        usort($order, function ($a, $b) use ($rank) { return $rank($a) <=> $rank($b); });
-        $net = array_map(function ($i) { return $i[1]; }, $items);
-        foreach ($order as $k) {
-            $cut = min($discount, $net[$k]);
-            $net[$k] -= $cut;
-            $discount -= $cut;
-        }
+        $net = array_map(function ($i, $o) { return $i[1] - (int) round($o * 100); }, $items, $offs);
         $owed = array_sum($net);
         $paid = min($paid, $owed);
         $share = [];
