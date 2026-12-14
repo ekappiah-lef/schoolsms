@@ -424,8 +424,9 @@ class StudentRecordController extends Controller
 
         if ($req->input('form_version') === '2') {
             StudentDetail::updateOrCreate(['user_id' => $sr->user_id], $req->only(StudentDetail::FIELDS));
+            // Like the services below: from next term (Assign services changes this term's bills).
             if ($discountChanged) {
-                Fees::changeDiscount($sr->fresh(), $sr->fee_discount_id);
+                Fees::changeDiscountNextTerm($sr->fresh());
             }
 
             // Services set here start next term; this term's stay as billed (Assign services bills this term).

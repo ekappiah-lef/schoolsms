@@ -163,7 +163,8 @@ class AssignServicesController extends Controller
         $previous = $sr->fee_discount_id;
         $discountChanged = (int) $previous !== (int) $standing;
         $sr->update(['fee_discount_id' => $standing, 'next_discount_id' => $once, 'staff_child' => $req->boolean('staff_child')]);
-        if ($discountChanged) Fees::changeDiscount($sr->fresh(), $previous, $year);
+        // Saved for next term: this term's bills keep the discount they have.
+        if ($discountChanged) $req->input('term') === 'current' ? Fees::changeDiscount($sr->fresh(), $previous, $year) : Fees::changeDiscountNextTerm($sr->fresh(), $year);
 
         // Next term: this term's services and bills stay as they are. This term: billed now.
         $kept = [];

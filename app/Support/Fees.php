@@ -232,9 +232,30 @@ class Fees
                 $was = $old ? $old->offFor($pr->payment) : 0.0;
                 $now = $new ? $new->offFor($pr->payment) : 0.0;
                 if (Money::r($was) === Money::r($now)) return;
-                $discount = Money::r(min(max(Money::r($pr->discount) - $was + $now, 0), $pr->billAmount()));
+                $has = Money::r($pr->discount);
+                // An imported bill may already carry this discount with no type set: it is not taken off again.
+                if (!$old && $has >= Money::r($now)) return;
+                $most = min(max(self::tuitionBase($pr->payment), $has), $pr->billAmount());
+                $discount = Money::r(min(max($has - $was + $now, 0), $most));
                 $bal = Money::r($pr->billAmount() - $discount - Money::r($pr->amt_paid));
                 $pr->update(['discount' => $discount, 'balance' => max($bal, 0), 'paid' => $bal <= 0 ? 1 : 0]);
+            });
+    }
+
+    /**
+     * The student's discount type was changed for next term: the bills up to this term keep the discount they
+     * have (also when fees are recalculated at night), and only later terms follow the new type.
+     */
+    public static function changeDiscountNextTerm(StudentRecord $sr, ?string $year = null): void
+    {
+        $year = $year ?: Qs::getCurrentSession();
+        $now = self::termNow($year);
+        $d = self::standingDiscount($sr->fee_discount_id);
+
+        PaymentRecord::where(['student_id' => $sr->user_id, 'year' => $year])->with('payment.items')->get()
+            ->each(function (PaymentRecord $pr) use ($d, $now) {
+                if ($pr->payment && (int) $pr->payment->term > $now) self::writeDiscount($pr, $d);
+                elseif (!$pr->discount_fixed) $pr->update(['discount_fixed' => true]);
             });
     }
 
