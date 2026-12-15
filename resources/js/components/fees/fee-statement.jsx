@@ -542,8 +542,8 @@ export function TermInvoice({ invoice, sendUrl, billUrl, onBilled }) {
                             <td className="px-4 py-2">{r.label}</td>
                             <td className="px-3 py-2 text-right">{r.credit ? '' : formatMoney(r.gross ?? r.amount)}</td>
                             {itemised && <td className="whitespace-nowrap px-3 py-2 text-right text-success-fg">{r.discount > 0 ? `−${formatMoney(r.discount)}` : ''}</td>}
-                            <td className="px-3 py-2 text-right text-success-fg">{r.paid ? formatMoney(r.paid) : ''}</td>
-                            <td className={cn('px-4 py-2 text-right', r.credit ? 'text-success-fg' : r.balance > 0 ? 'font-medium' : 'text-fg-subtle')}>{r.credit ? `Credit ${formatMoney(r.credit)}` : formatMoney(r.balance)}</td>
+                            <td className="px-3 py-2 text-right text-success-fg">{r.paid && !r.item ? formatMoney(r.paid) : ''}</td>
+                            <td className={cn('px-4 py-2 text-right', r.credit ? 'text-success-fg' : r.balance > 0 ? 'font-medium' : 'text-fg-subtle')}>{r.credit ? `Credit ${formatMoney(r.credit)}` : r.item ? '' : formatMoney(r.balance)}</td>
                         </tr>
                         </Fragment>
                     ))}

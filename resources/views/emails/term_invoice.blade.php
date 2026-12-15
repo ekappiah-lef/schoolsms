@@ -32,10 +32,10 @@
                     <td align="right" style="{{ $num }}">{{ empty($r['credit']) ? \App\Support\Money::fmt($r['gross'] ?? $r['amount']) : '' }}</td>
                     @if($itemised)<td align="right" style="{{ $num }}">{{ ($r['discount'] ?? 0) > 0 ? '-'.\App\Support\Money::fmt($r['discount']) : '' }}</td>@endif
                     @if($showPaid)
-                    <td align="right" style="{{ $num }}">{{ $r['paid'] ? \App\Support\Money::fmt($r['paid']) : '' }}</td>
+                    <td align="right" style="{{ $num }}">{{ $r['paid'] && empty($r['item']) ? \App\Support\Money::fmt($r['paid']) : '' }}</td>
                     @endif
                     @if($itemised || !$next)
-                    <td align="right" style="{{ $num }}">{{ empty($r['credit']) ? \App\Support\Money::fmt($r['balance']) : 'Credit '.\App\Support\Money::fmt($r['credit']) }}</td>
+                    <td align="right" style="{{ $num }}">{{ !empty($r['item']) ? ($showPaid ? '' : \App\Support\Money::fmt($r['amount'])) : (empty($r['credit']) ? \App\Support\Money::fmt($r['balance']) : 'Credit '.\App\Support\Money::fmt($r['credit'])) }}</td>
                     @endif
                 </tr>
             @endforeach

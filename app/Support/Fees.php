@@ -982,7 +982,7 @@ class Fees
             [$items, $discount, $offs] = self::itemOffs($pr, $d);
             foreach (FinanceSummary::splitBill($items, $discount, Money::r($pr->amt_paid), $offs) as $i => [$name, $net, $paid]) {
                 $gross = Money::r($items[$i][1]);
-                $rows[] = ['label' => $name, 'gross' => $gross, 'discount' => Money::r($gross - $net), 'amount' => Money::r($net), 'paid' => Money::r($paid), 'balance' => Money::r($net - $paid)];
+                $rows[] = ['label' => $name, 'gross' => $gross, 'discount' => Money::r($gross - $net), 'amount' => Money::r($net), 'paid' => Money::r($paid), 'balance' => Money::r($net - $paid), 'item' => true];
             }
         }
         if (!$rows) return [];

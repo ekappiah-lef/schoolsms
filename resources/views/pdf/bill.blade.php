@@ -72,10 +72,10 @@
                 <td class="r">{{ empty($r['credit']) ? $money($r['gross'] ?? $r['amount']) : '' }}</td>
                 @if($itemised)<td class="r">{{ ($r['discount'] ?? 0) > 0 ? '-'.$money($r['discount']) : '' }}</td>@endif
                 @if($showPaid)
-                    <td class="r">{{ $r['paid'] ? $money($r['paid']) : '' }}</td>
+                    <td class="r">{{ $r['paid'] && empty($r['item']) ? $money($r['paid']) : '' }}</td>
                 @endif
                 @if($itemised || !$next)
-                    <td class="r">{{ empty($r['credit']) ? $money($r['balance']) : 'Credit '.$money($r['credit']) }}</td>
+                    <td class="r">{{ !empty($r['item']) ? ($showPaid ? '' : $money($r['amount'])) : (empty($r['credit']) ? $money($r['balance']) : 'Credit '.$money($r['credit'])) }}</td>
                 @endif
             </tr>
         @endforeach
