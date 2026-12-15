@@ -70,7 +70,7 @@ export default function FinanceConfig({ session, groups, options, routes, discou
 
                     <TabsContent value="services">
                         {byLevel && termDays !== null && <TermDays value={termDays} url={urls.termDays} />}
-                        <div className="grid gap-6 lg:grid-cols-3">
+                        <div className="space-y-6">
                             {groups.map((g) => (
                                 <OptionGroup
                                     key={g.key}
@@ -150,57 +150,85 @@ function OptionGroup({ group, rows, urls, confirm, onSaved, byLevel = false, cla
            
             flush
         >
-            <ul className="divide-y divide-border">
-                {rows.map((o) =>
-                    editing?.id === o.id ? (
-                        <li key={o.id} className="px-4 py-3">
-                            <InlineFields values={editing} onChange={setEditing} errors={errors} />
-                            <Levels classTypes={classTypes} value={editing.levels} onChange={(levels) => setEditing({ ...editing, levels })} />
-                            <label className="mt-2 flex items-center gap-2 text-sm">
-                                <Checkbox checked={editing.active} onCheckedChange={(v) => setEditing({ ...editing, active: v === true })} />
-                                Available for new selections
-                            </label>
-                            <div className="mt-3 flex justify-end gap-2">
-                                <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                                    Cancel
-                                </Button>
-                                <Button size="sm" variant="primary" loading={busy} onClick={async () => (await save(o, editing)) && setEditing(null)}>
-                                    Save
-                                </Button>
-                            </div>
-                        </li>
-                    ) : (
-                        <li key={o.id} className={cn('flex items-center gap-3 px-4 py-2.5', !o.active && 'opacity-60')}>
-                            <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm font-medium">{o.name}</div>
-                                <div className="text-xs text-fg-muted">
-                                    {[levelNames(classTypes, o.levels), `${o.students} ${o.students === 1 ? 'student' : 'students'} this year`].filter(Boolean).join(' · ')}
-                                    {!o.active && ' · inactive'}
-                                </div>
-                            </div>
-                            <span className="tabular text-sm font-semibold">{formatMoney(o.amount)}</span>
-                            <RowIconButton icon={Pencil} title="Edit" onClick={() => setEditing({ id: o.id, name: o.name, amount: String(o.amount), active: o.active, levels: o.levels ?? [], prices: { ...(o.prices ?? {}) } })} />
-                            <RowIconButton
-                                icon={Trash2}
-                                title="Delete"
-                                tone="danger"
-                                onClick={() =>
-                                    confirm({
-                                        title: `Delete ${o.name}?`,
-                                        description: o.students
-                                            ? 'Students have been billed for this service, so it will be made inactive instead and kept on their invoices.'
-                                            : 'It will no longer be offered at admission.',
-                                        confirmLabel: o.students ? 'Make inactive' : 'Delete',
-                                        method: 'delete',
-                                        url: urls.option.replace(':id', o.id),
-                                    })
-                                }
-                            />
-                        </li>
-                    ),
-                )}
-                {rows.length === 0 && <li className="px-4 py-4 text-sm text-fg-subtle">Nothing added yet.</li>}
-            </ul>
+            <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                    <thead>
+                        <tr className="border-b border-border bg-canvas text-2xs font-semibold uppercase text-fg-muted">
+                            <th className="h-9 px-4">Service</th>
+                            {classTypes.length > 0 && <th className="h-9 w-64 px-3">Classes</th>}
+                            <th className="h-9 w-40 px-3 text-right">Students this year</th>
+                            <th className="h-9 w-32 px-3 text-right">Price</th>
+                            <th className="h-9 w-24 px-4" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((o) =>
+                            editing?.id === o.id ? (
+                                <tr key={o.id} className="border-b border-border bg-primary-soft/20">
+                                    <td colSpan={classTypes.length > 0 ? 5 : 4} className="px-4 py-3">
+                                        <InlineFields values={editing} onChange={setEditing} errors={errors} />
+                                        <Levels classTypes={classTypes} value={editing.levels} onChange={(levels) => setEditing({ ...editing, levels })} />
+                                        <label className="mt-2 flex items-center gap-2 text-sm">
+                                            <Checkbox checked={editing.active} onCheckedChange={(v) => setEditing({ ...editing, active: v === true })} />
+                                            Available for new selections
+                                        </label>
+                                        <div className="mt-3 flex justify-end gap-2">
+                                            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                                                Cancel
+                                            </Button>
+                                            <Button size="sm" variant="primary" loading={busy} onClick={async () => (await save(o, editing)) && setEditing(null)}>
+                                                Save
+                                            </Button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ) : (
+                                <tr key={o.id} className={cn('border-b border-border last:border-0', !o.active && 'opacity-60')}>
+                                    <td className="px-4 py-2.5 font-medium">
+                                        {o.name}
+                                        {!o.active && (
+                                            <Badge className="ml-2" shape="tag">
+                                                Inactive
+                                            </Badge>
+                                        )}
+                                    </td>
+                                    {classTypes.length > 0 && <td className="px-3 py-2.5 text-fg-muted">{levelNames(classTypes, o.levels) || 'All'}</td>}
+                                    <td className="tabular px-3 py-2.5 text-right text-fg-muted">{o.students}</td>
+                                    <td className="tabular whitespace-nowrap px-3 py-2.5 text-right font-semibold">{formatMoney(o.amount)}</td>
+                                    <td className="px-4 py-2.5">
+                                        <div className="flex justify-end gap-0.5">
+                                            <RowIconButton icon={Pencil} title="Edit" onClick={() => setEditing({ id: o.id, name: o.name, amount: String(o.amount), active: o.active, levels: o.levels ?? [], prices: { ...(o.prices ?? {}) } })} />
+                                            <RowIconButton
+                                                icon={Trash2}
+                                                title="Delete"
+                                                tone="danger"
+                                                onClick={() =>
+                                                    confirm({
+                                                        title: `Delete ${o.name}?`,
+                                                        description: o.students
+                                                            ? 'Students have been billed for this service, so it will be made inactive instead and kept on their invoices.'
+                                                            : 'It will no longer be offered at admission.',
+                                                        confirmLabel: o.students ? 'Make inactive' : 'Delete',
+                                                        method: 'delete',
+                                                        url: urls.option.replace(':id', o.id),
+                                                    })
+                                                }
+                                            />
+                                        </div>
+                                    </td>
+                                </tr>
+                            ),
+                        )}
+                        {rows.length === 0 && (
+                            <tr>
+                                <td colSpan={5} className="px-4 py-4 text-sm text-fg-subtle">
+                                    Nothing added yet.
+                                </td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
             <form
                 className="border-t border-border bg-muted/40 px-4 py-3"
                 onSubmit={async (e) => {
