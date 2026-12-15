@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader } from '@/components/app/module';
@@ -98,7 +98,7 @@ export default function TrialBalance({ selection, tb, urls }) {
                         )}
                     </Panel>
                 ) : (
-                    <EmptyState title="Nothing recorded in these terms" action={<Button asChild><Link href={urls.ledger}>Open ledger</Link></Button>} />
+                    <EmptyState title="Nothing recorded yet" />
                 )}
             </div>
         </>

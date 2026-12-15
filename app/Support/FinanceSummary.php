@@ -601,6 +601,10 @@ class FinanceSummary
         [$ofB, $ofW] = $byMethod(DB::table('optional_fee_receipts'), 'paid_on', false, 'amt_paid');
         [$inB, $inW] = $byMethod(DB::table('finance_transactions')->where('type', 'income'), 'date', true, 'amount');
         [$exB, $exW] = $byMethod(DB::table('finance_transactions')->where('type', 'expense'), 'date', true, 'amount');
+        // Nothing recorded in the chosen terms yet (a term not started): nothing to show.
+        if ($sfW->isEmpty() && $ofW->isEmpty() && $inW->isEmpty() && $exW->isEmpty()) {
+            return ['rows' => [], 'debit' => 0, 'credit' => 0, 'from' => $start->toDateString(), 'to' => end($ranges)[1]->toDateString(), 'receivable' => 0];
+        }
 
         $accounts = [];
         $add = function ($list, int $sign) use (&$accounts, $method) {
