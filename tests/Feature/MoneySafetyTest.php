@@ -449,4 +449,28 @@ class MoneySafetyTest extends TestCase
         $this->assertStringContainsString('BALANCE BROUGHT FORWARD', $html);
         $this->assertStringContainsString('Medical', $html);
     }
+
+    public function test_a_report_held_for_fees_goes_out_once_the_fees_are_paid_and_reports_are_released()
+    {
+        $exam = DB::table('exams')->where(['term' => 1, 'year' => $this->t1->year])->value('id') ?: DB::table('exams')->insertGetId(['name' => 'Release exam', 'term' => 1, 'year' => $this->t1->year]);
+        DB::table('exam_records')->insert(['exam_id' => $exam, 'student_id' => $this->sr->user_id, 'my_class_id' => $this->sr->my_class_id, 'section_id' => $this->sr->section_id, 'year' => $this->t1->year, 'ave' => 70]);
+        $sent = [];
+        $send = function ($sr) use (&$sent) { $sent[] = $sr->user_id; };
+        $deliver = function () use ($send) { return \App\Support\ReportRelease::deliver($this->sr->user_id, $send); };
+        $this->unpaid();
+        DB::table('settings')->where('type', 'reports_released')->delete();
+
+        $this->assertSame('not released', $deliver());
+        \App\Support\ReportRelease::release($exam, $this->t1->year, $this->sr->my_class_id + 1000, 1);   // another class
+        $this->assertSame('not released', $deliver());
+        \App\Support\ReportRelease::release($exam, $this->t1->year, $this->sr->my_class_id, $this->sr->section_id);
+        $this->assertSame('owing', $deliver());
+        Fees::applyPayment($this->sr->user_id, 1300, 'Cash');
+        $this->assertSame('sent', $deliver());
+        $this->assertSame([$this->sr->user_id], $sent);
+
+        \App\Models\NotificationLog::create(['student_id' => $this->sr->user_id, 'channel' => 'email', 'kind' => 'report', 'recipient' => 'p@example.test', 'status' => 'sent']);
+        $this->assertSame('already', $deliver());
+        $this->assertCount(1, $sent);
+    }
 }

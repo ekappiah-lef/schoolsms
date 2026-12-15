@@ -315,6 +315,7 @@ class MarkController extends Controller
         $sent = 0;
         $held = 0;
         $owing = 0;
+        \App\Support\ReportRelease::release((int) $exam_id, $this->year, (int) $class_id, (int) $section_id);
         foreach ($records as $exr) {
             $sr = $this->student->getRecord(['user_id' => $exr->student_id])->first();
             if (!$sr) continue;
@@ -340,6 +341,7 @@ class MarkController extends Controller
     public function sendTermReports(int $examId, string $year): array
     {
         $n = ['sent' => 0, 'owing' => 0, 'unapproved' => 0, 'failed' => 0];
+        \App\Support\ReportRelease::release($examId, $year);
         foreach (\App\Models\ExamRecord::where(['exam_id' => $examId, 'year' => $year])->orderBy('id')->get()->keyBy('student_id') as $exr) {
             $sr = $this->student->getRecord(['user_id' => $exr->student_id])->first();
             if (!$sr) continue;

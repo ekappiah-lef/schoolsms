@@ -17,6 +17,10 @@ class Receipt extends Eloquent
         static::creating(function ($r) {
             $r->paid_on = $r->paid_on ?: today();
         });
+        // Fees paid in full: a report card held back for fees can go to the parents.
+        static::created(function ($r) {
+            if ($id = PaymentRecord::where('id', $r->pr_id)->value('student_id')) \App\Support\ReportRelease::afterPayment((int) $id);
+        });
     }
 
     public function pr()

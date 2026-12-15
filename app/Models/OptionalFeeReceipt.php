@@ -16,6 +16,9 @@ class OptionalFeeReceipt extends Eloquent
         static::creating(function ($r) {
             $r->paid_on = $r->paid_on ?: today();
         });
+        static::created(function ($r) {
+            if ($id = OptionalFeeCharge::where('id', $r->charge_id)->value('student_id')) \App\Support\ReportRelease::afterPayment((int) $id);
+        });
     }
 
     public function charge()
