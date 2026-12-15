@@ -70,7 +70,7 @@ class NextTermDiscountTest extends TestCase
 
     private function nextSchoolFees(): float
     {
-        return (float) Fees::nextTermBill($this->sr->fresh())['table'][0]['amount'];
+        return (float) collect(Fees::nextTermBill($this->sr->fresh())['table'])->first(function ($r) { return strpos($r['label'], 'School fees') === 0; })['balance'];
     }
 
     public function testNextTermLeavesAnImportedBillAlone()

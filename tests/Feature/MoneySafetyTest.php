@@ -428,4 +428,25 @@ class MoneySafetyTest extends TestCase
         $this->assertNull(Fees::termInvoice($this->sr->user_id)['early']);
         $this->as('teacher')->postJson(route('finance.early_payment'), ['remove' => 1])->assertStatus(302);
     }
+
+    public function test_every_bill_lists_each_item_and_what_is_still_owed()
+    {
+        $pr = $this->unpaid();
+        Fees::applyPayment($this->sr->user_id, 300, 'Cash');
+        $now = Fees::termInvoice($this->sr->user_id);
+        $this->assertEquals([['Tuition Fee', 1000], ['Medical', 300], ['School fees · Term 1', 1300]], array_map(function ($r) { return [$r['label'], $r['amount']]; }, array_slice($now['table'], 0, 3)));
+        $this->assertNull($now['itemised']);
+
+        $next = Fees::nextTermBill($this->sr->fresh());
+        $rows = array_map(function ($r) { return [$r['label'], $r['balance'], !empty($r['forward'])]; }, $next['table']);
+        $this->assertSame('Tuition Fee', $rows[0][0]);
+        $this->assertEquals(1500, $rows[2][1]);
+        $this->assertEquals(1000, $rows[3][1]);
+        $this->assertTrue($rows[3][2]);
+        $this->assertStringContainsString('Term 1 fees', $rows[3][0]);
+        $this->assertEquals(2500, $next['total']);
+        $html = view('pdf.bill', ['school' => 'S', 'student' => 'P', 'parentName' => '', 'url' => '#', 'address' => '', 'email' => '', 'phone' => '', 'instructions' => '', 'invoice' => $next, 'word' => 'Bill'])->render();
+        $this->assertStringContainsString('BALANCE BROUGHT FORWARD', $html);
+        $this->assertStringContainsString('Medical', $html);
+    }
 }

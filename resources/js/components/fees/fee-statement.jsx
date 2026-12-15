@@ -588,7 +588,7 @@ export function TermInvoice({ invoice, sendUrl, billUrl, onBilled }) {
                     )}
                 </tfoot>
             </table>
-            {itemised && <p className="border-t border-border px-4 py-2 text-xs text-fg-muted">Discount: {invoice.itemised}</p>}
+            {typeof invoice.itemised === 'string' && <p className="border-t border-border px-4 py-2 text-xs text-fg-muted">Discount: {invoice.itemised}</p>}
         </Panel>
     );
 }

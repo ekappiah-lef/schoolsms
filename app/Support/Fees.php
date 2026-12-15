@@ -888,33 +888,19 @@ class Fees
         $currentDue = $sum($current, 'balance');
         $forwardDue = $sum($forward, 'balance');
 
-        // The short table parents see: school fees for the term, one line per service, one line for
-        // everything brought forward, and the total.
-        // A staff child's bill is itemised: every item, its discount and what is left to pay.
+        // The bill parents see, item by item: each school fee item (its discount, paid, balance) and their
+        // total, then each service and sale, then everything brought forward, and the total.
         $type = self::discountOf($studentId);
-        $staff = $type && $type->staff ? $type : null;
-        $schoolNow = $records->filter($isCurrent)->filter(function ($pr) use ($staff) { return $staff ? $pr->payment->student_category !== 'opening' && $pr->billAmount() > 0 : $pr->amount === null; });
-        $table = $staff ? self::itemisedRows($schoolNow, $term ? 'Term '.$term : $session, $staff) : [];
-        if (!$staff && $schoolNow->isNotEmpty()) {
-            $amt = Money::r($schoolNow->sum(function ($pr) { return max($pr->billAmount() - Money::r($pr->discount), 0); }));
-            $paid = Money::r($schoolNow->sum('amt_paid'));
-            $table[] = ['label' => 'School fees'.($term ? ' · Term '.$term : ''), 'amount' => $amt, 'paid' => $paid, 'balance' => max($amt - $paid, 0)];
-        }
-        foreach ($records->filter($isCurrent)->filter(function ($pr) use ($staff, $schoolNow) { return $staff ? !$schoolNow->contains('id', $pr->id) : $pr->amount !== null; }) as $pr) {
+        $schoolNow = $records->filter($isCurrent)->filter(function ($pr) { return $pr->payment->student_category !== 'opening' && $pr->billAmount() > 0; });
+        $table = self::itemisedRows($schoolNow, $term ? 'Term '.$term : $session, $type);
+        foreach ($records->filter($isCurrent)->reject(function ($pr) use ($schoolNow) { return $schoolNow->contains('id', $pr->id); }) as $pr) {
             $l = $line($pr->payment->title, $pr->billAmount() - Money::r($pr->discount), $pr->amt_paid);
             if ($l['balance'] != 0) $table[] = $l;
         }
-        foreach ($charges->filter($chargeNow)->where('group', 'direct') as $c) {
-            $table[] = $line($c->label, $c->amount, $c->amt_paid);
-        }
-        foreach (OptionalFeeCharge::GROUPS as $g => $label) {
-            if ($g === 'direct') continue;
-            $cs = $charges->filter($chargeNow)->where('group', $g);
-            if ($cs->isEmpty()) continue;
-            $amt = Money::r($cs->sum('amount'));
-            $paid = Money::r($cs->sum('amt_paid'));
-            $off = Money::r($cs->sum('discount'));
-            $table[] = ['label' => $label, 'amount' => $amt, 'paid' => $paid, 'balance' => max($amt - $paid, 0)] + ($staff ? ['gross' => Money::r($amt + $off), 'discount' => $off] : []);
+        $order = array_flip(array_keys(OptionalFeeCharge::GROUPS));
+        foreach ($charges->filter($chargeNow)->sortBy(function ($c) use ($order) { return sprintf('%02d-%08d', $order[$c->group] ?? 99, $c->id); }) as $c) {
+            $off = Money::r($c->discount);
+            $table[] = $line($c->label, $c->amount, $c->amt_paid) + ($off > 0 ? ['gross' => Money::r($c->amount + $off), 'discount' => $off] : []);
         }
         // Unpaid bills from earlier terms and years, one line each: the item, its term and year.
         foreach ($forward as $l) {
@@ -927,7 +913,7 @@ class Fees
         return [
             'table' => $table,
             'early' => $early ? self::earlyLine($early, $total) : null,
-            'itemised' => $staff ? $staff->name : null,
+            'itemised' => self::discountColumn($table, $type),
             'label' => ($term ? 'Term '.$term.' · ' : '').$session,
             'session' => $session,
             'term' => $term,
@@ -980,6 +966,14 @@ class Fees
         return $made;
     }
 
+    /** Whether the bill shows a discount column: the discount type's name, true for a discount without a type, or null. */
+    protected static function discountColumn(array $table, ?FeeDiscount $type)
+    {
+        if (!collect($table)->contains(function ($r) { return ($r['discount'] ?? 0) > 0; })) return null;
+
+        return $type ? $type->name : true;
+    }
+
     /** School fee bills item by item (amount, discount, paid, balance), then their total. */
     protected static function itemisedRows($records, string $label, ?FeeDiscount $d): array
     {
@@ -1011,9 +1005,7 @@ class Fees
         if (!$n['set']) return null;
         $owed = max(Money::r(self::termInvoice($sr->user_id)['total']), 0.0);
         $line = function ($label, $amount, $forward = false) { return ['label' => $label, 'amount' => $amount, 'paid' => 0.0, 'balance' => $amount] + ($forward ? ['forward' => true] : []); };
-        $table = [$line('School fees · '.$n['label'], Money::r($n['school']))];
         $type = self::standingDiscount($sr->fee_discount_id);
-        $staff = $type && $type->staff ? $type : null;
         // Already billed for next term, or as it will be billed.
         $bills = EarlyPayment::bills((int) $sr->user_id, $n['year'], $n['term']);
         $billed = $bills->isNotEmpty();
@@ -1022,17 +1014,30 @@ class Fees
                 return (new PaymentRecord(['discount' => $type ? $type->offFor($p) : 0, 'amt_paid' => 0]))->setRelation('payment', $p);
             })->values();
         }
-        if ($staff) $table = self::itemisedRows($bills, $n['label'], $staff);
+        // School fees item by item (one line when they do not add up, e.g. a next-term-only discount).
+        $table = self::itemisedRows($bills, $n['label'], $type);
+        if (!$table || abs(end($table)['balance'] - Money::r($n['school'])) >= 0.01) $table = [$line('School fees · '.$n['label'], Money::r($n['school']))];
         // Each service by name (feeding, bus, activities), as it will be billed.
-        foreach ($n['service_lines'] as [$label, $amount, $off]) if ($amount > 0 || ($staff && $off > 0)) $table[] = $line($label.' · '.$n['label'], Money::r($amount)) + ($staff ? ['gross' => Money::r($amount + $off), 'discount' => $off] : []);
-        if ($owed > 0) $table[] = $line('Still owed', $owed, true);
+        foreach ($n['service_lines'] as [$label, $amount, $off]) if ($amount > 0 || $off > 0) $table[] = $line($label.' · '.$n['label'], Money::r($amount)) + ($off > 0 ? ['gross' => Money::r($amount + $off), 'discount' => $off] : []);
+        // What is still owed, item by item with its term.
+        if ($owed > 0) {
+            $now = self::termInvoice((int) $sr->user_id);
+            $when = str_replace('-', ' – ', $now['label']);
+            $rows = [];
+            foreach ($now['current']['lines'] as $l) if ($l['balance'] > 0) $rows[] = $line($l['label'].' · '.$when, Money::r($l['balance']), true);
+            foreach ($now['forward']['lines'] as $l) if ($l['balance'] > 0) $rows[] = $line($l['label'], Money::r($l['balance']), true);
+            $extra = Money::r(array_sum(array_column($rows, 'balance')) - $owed);
+            if (!$rows || $extra < 0) $rows = [$line('Still owed', $owed, true)];
+            elseif ($extra > 0) $rows[] = ['label' => 'Credit', 'amount' => 0.0, 'paid' => 0.0, 'balance' => -$extra, 'credit' => $extra, 'forward' => true];
+            foreach ($rows as $r) $table[] = $r;
+        }
         $current = Money::r($n['school'] + $n['services']);
         $early = $sr->next_discount_id ? null : EarlyPayment::offer($bills, $type, $n['year'], $n['term']);
 
         return ['table' => $table, 'early' => $early ? self::earlyLine($early, Money::r($current + $owed)) : null,
             // What can be paid before the term starts: what is owed and next term's school fees.
             'payable' => Money::r($owed + ($early ? $early['school'] : $n['school'])), 'billed' => $billed,
-            'itemised' => $staff ? $staff->name : null, 'label' => $n['label'], 'current' => ['balance' => $current], 'forward' => ['total' => $owed],
+            'itemised' => self::discountColumn($table, $type), 'label' => $n['label'], 'current' => ['balance' => $current], 'forward' => ['total' => $owed],
             'total' => Money::r($current + $owed), 'credit' => 0.0, 'next' => true];
     }
 

@@ -33,10 +33,14 @@ class AnalyticsController extends Controller
         $year = $years->contains($req->query('year')) ? $req->query('year') : $current;
         $exams = Exam::where('year', $year)->orderBy('term')->orderBy('id')->get(['id', 'name', 'term']);
         $withMarks = DB::table('exam_records')->whereIn('exam_id', $exams->pluck('id'))->whereNotNull('ave')->distinct()->pluck('exam_id')->all();
-        $exam = $exams->firstWhere('id', (int) $req->query('exam'))
-            ?: $exams->filter(function ($e) use ($withMarks) { return in_array($e->id, $withMarks); })->last()
-            ?: $exams->last();
-        $term = in_array((int) $req->query('term'), [1, 2, 3], true) ? (int) $req->query('term') : ($exam ? (int) $exam->term : 1);
+        $picked = in_array((int) $req->query('term'), [1, 2, 3], true) ? (int) $req->query('term') : null;
+        // An exam chosen sets the term; a term chosen shows only that term's exams (none yet: no results).
+        $exam = $exams->firstWhere('id', (int) $req->query('exam'));
+        if (!$exam) {
+            $pool = $picked ? $exams->where('term', $picked) : $exams;
+            $exam = $pool->filter(function ($e) use ($withMarks) { return in_array($e->id, $withMarks); })->last() ?: $pool->last();
+        }
+        $term = $req->query('exam') && $exam ? (int) $exam->term : ($picked ?: ($exam ? (int) $exam->term : 1));
 
         return Inertia::render('Analytics/Index', [
             'filters' => ['year' => $year, 'term' => $term, 'exam' => $exam ? $exam->id : null],
