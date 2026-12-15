@@ -10,7 +10,7 @@
         @if($tpl['attendance'] && $attendance)
             <tr>
                 <td><strong>ATTENDANCE:</strong></td>
-                <td>Present {{ $attendance['present'] }} of {{ $attendance['days'] }} days marked{{ $attendance['late'] ? ' (late '.$attendance['late'].')' : '' }} · Absent {{ $attendance['absent'] }}</td>
+                <td>@if(!empty($attendance['na']))N/A @else Present {{ $attendance['present'] }} of {{ $attendance['days'] }} days marked{{ $attendance['late'] ? ' (late '.$attendance['late'].')' : '' }} · Absent {{ $attendance['absent'] }}@endif</td>
             </tr>
         @endif
         @php $written = (array) json_decode((string) ($exr->assessments ?? ''), true); @endphp

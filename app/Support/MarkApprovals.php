@@ -68,7 +68,9 @@ class MarkApprovals
         if (!$subject) return null;
         if (self::byClassType()) {
             $type = (int) DB::table('my_classes')->where('id', $subject->my_class_id)->value('class_type_id');
-            return Department::with('hod')->get()->first(function ($d) use ($type) { return in_array($type, array_map('intval', (array) $d->class_type_ids), true); });
+            // The department made for that level comes before one that covers several levels (e.g. head of all departments).
+            return Department::with('hod')->get()->filter(function ($d) use ($type) { return in_array($type, array_map('intval', (array) $d->class_type_ids), true); })
+                ->sortBy(function ($d) { return [count((array) $d->class_type_ids), $d->id]; })->first();
         }
         return $subject->department_id ? Department::with('hod')->find($subject->department_id) : null;
     }

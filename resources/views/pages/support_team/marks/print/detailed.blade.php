@@ -54,7 +54,7 @@
         $items = array_filter([
             ['Student', strtoupper($sr->user->name)],
             ['Class', strtoupper($my_class->name).($sectionName ? ' - '.strtoupper($sectionName) : '')],
-            $tpl['attendance'] && $att ? ['Attendance', $att['present'].' out of '.$att['days']] : null,
+            $tpl['attendance'] && $att ? ['Attendance', !empty($att['na']) ? 'N/A' : $att['present'].' out of '.$att['days']] : null,
             ['Academic year', str_replace('-', ' - ', $ex->year).' Academic Year'],
             ['Current term', 'Term '.$ex->term],
             $nextTerm ? ['Next term', $nextTerm] : null,

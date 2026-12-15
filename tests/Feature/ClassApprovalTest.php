@@ -192,4 +192,15 @@ class ClassApprovalTest extends TestCase
         foreach (['lead', 'hod'] as $who) $this->actingAs($t[$who])->get(route('marks.approvals', ['status' => 'all']))->assertOk()->assertSee('Approval class');
         $this->actingAs($t['hod'])->get(route('marks.manage', [$t['exam']->id, $t['class'], $t['a'], $t['s1']]))->assertOk();
     }
+
+    public function test_the_department_made_for_the_level_comes_before_head_of_all_departments()
+    {
+        $t = $this->t;
+        $type = (int) DB::table('my_classes')->where('id', $t['class'])->value('class_type_id');
+        $own = DB::table('departments')->where('hod_id', $t['hod']->id)->value('id');
+        DB::table('departments')->where('id', $own)->update(['id' => 99999]);   // listed after the head of all departments
+        DB::table('departments')->insert(['id' => 99990, 'name' => 'Head of all', 'hod_id' => $t['lead']->id, 'class_type_ids' => json_encode([$type, 990, 991])]);
+
+        $this->assertSame($t['hod']->id, (int) \App\Support\MarkApprovals::departmentFor((object) ['my_class_id' => $t['class']])->hod_id);
+    }
 }

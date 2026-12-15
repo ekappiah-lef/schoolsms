@@ -261,7 +261,11 @@ class MarkController extends Controller
         $detailed = in_array($d['tpl']['layout'] ?? 'standard', ['detailed', 'benchmarks'], true);
         $d['extra'] = $detailed ? \App\Support\ReportCard::extras($exr, $sr, $exam, $year) : [];
         $d['attendance'] = null;
-        if (($d['tpl']['attendance'] || $detailed) && $exam->term) {
+        // Terms before the school started taking attendance here (setting report_attendance_from, "year:term") show N/A.
+        $since = (string) \Illuminate\Support\Facades\DB::table('settings')->where('type', 'report_attendance_from')->value('description');
+        if (($d['tpl']['attendance'] || $detailed) && $exam->term && $since && $year.':'.$exam->term < $since) {
+            $d['attendance'] = ['na' => true];
+        } elseif (($d['tpl']['attendance'] || $detailed) && $exam->term) {
             [$from, $to] = \App\Support\FinancePeriod::termRange((int) substr($year, 0, 4), (int) $exam->term);
             $att = \Illuminate\Support\Facades\DB::table('attendances')->where('student_id', $student_id)->whereBetween('date', [$from->toDateString(), $to->toDateString()])
                 ->selectRaw("count(*) as days, sum(status = 'present') as present, sum(status = 'late') as late, sum(status = 'absent') as absent")->first();
