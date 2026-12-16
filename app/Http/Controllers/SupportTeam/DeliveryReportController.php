@@ -44,7 +44,7 @@ class DeliveryReportController extends Controller
             ->when($channel, function ($q) use ($channel) { $q->where('l.channel', $channel); });
 
         $rows = (clone $q)->orderByDesc('l.id')->limit(1000)
-            ->get(['l.id', 'l.created_at', 'l.channel', 'l.kind', 'l.recipient', 'l.status', 'l.error', 's.name as student', 'by.name as sender', 'm.subject', 'm.body', 'm.audience_label'])
+            ->get(['l.id', 'l.created_at', 'l.channel', 'l.kind', 'l.recipient', 'l.status', 'l.error', 'l.body as text', 's.name as student', 'by.name as sender', 'm.subject', 'm.body', 'm.audience_label'])
             ->map(function ($r) {
                 $held = $r->error && strpos($r->error, 'Demo mode') === 0;
                 $what = $r->kind === 'message'
@@ -52,7 +52,7 @@ class DeliveryReportController extends Controller
                     : (NotificationLog::KINDS[$r->kind] ?? ucfirst(str_replace('_', ' ', $r->kind))).($r->student ? ' · '.$r->student : '');
                 return [
                     'id' => $r->id, 'at' => Carbon::parse($r->created_at)->toIso8601String(), 'channel' => $r->channel, 'to' => $r->recipient,
-                    'what' => $what, 'status' => $r->status === 'sent' ? 'sent' : ($held ? 'held' : 'failed'),
+                    'what' => $what, 'text' => $r->text ?: ($r->kind === 'message' ? (string) $r->body : null), 'status' => $r->status === 'sent' ? 'sent' : ($held ? 'held' : 'failed'),
                     'reason' => $r->status === 'sent' || $held ? null : $r->error, 'by' => $r->sender,
                 ];
             });

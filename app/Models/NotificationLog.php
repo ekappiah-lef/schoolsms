@@ -13,7 +13,7 @@ class NotificationLog extends Eloquent
         'birthday' => 'Birthday', 'reminder' => 'Fees reminder',
     ];
 
-    protected $fillable = ['student_id', 'channel', 'kind', 'recipient', 'status', 'error', 'sent_by', 'message_id'];
+    protected $fillable = ['student_id', 'channel', 'kind', 'recipient', 'status', 'error', 'sent_by', 'message_id', 'body'];
 
     protected static function booted()
     {
@@ -22,6 +22,9 @@ class NotificationLog extends Eloquent
             if (!$log->sent_by && auth()->check()) {
                 $log->sent_by = auth()->id();
             }
+            // The text that went to this person (never a password message).
+            $sent = \App\Support\Notices::takeSent((string) $log->recipient);
+            if ($log->body === null && $sent !== null && $log->kind !== 'login') $log->body = $sent;
         });
     }
 }

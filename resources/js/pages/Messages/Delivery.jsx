@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { ModuleHeader, RegistryCard } from '@/components/app/module';
 import { StatCard, StatStrip } from '@/components/app/page';
 import { Badge } from '@/components/ui/badge';
+import { Modal } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Select } from '@/components/ui/select';
 import { formatDate } from '@/lib/utils';
@@ -12,6 +14,7 @@ const STATUS = { sent: ['Sent', 'success'], held: ['Held (demo)', 'neutral'], fa
 
 /** Every SMS, email and WhatsApp sent to a person: sent, held back (demo mode) or failed, and why. */
 export default function Delivery({ filters, counts, rows, urls }) {
+    const [open, setOpen] = useState(null);
     const go = (change) => router.get(urls.self, { ...filters, ...change }, { preserveScroll: true, preserveState: true });
 
     return (
@@ -60,12 +63,25 @@ export default function Delivery({ filters, counts, rows, urls }) {
                     rows={rows}
                     exportName={`delivery-${filters.from}-${filters.to}`}
                     emptyText="Nothing sent in these dates"
-                    searchText={(r) => `${r.to} ${r.what} ${r.by ?? ''} ${r.reason ?? ''}`}
+                    searchText={(r) => `${r.to} ${r.what} ${r.text ?? ''} ${r.by ?? ''} ${r.reason ?? ''}`}
                     columns={[
                         { key: 'at', header: 'Date', sort: (r) => r.at, exportValue: (r) => formatDate(r.at, 'dd/MM/yyyy HH:mm'), cell: (r) => <span className="whitespace-nowrap tabular">{formatDate(r.at, 'dd/MM/yyyy HH:mm')}</span> },
                         { key: 'to', header: 'To', sort: (r) => r.to, exportValue: (r) => r.to, cell: (r) => <span className="font-medium">{r.to}</span> },
                         { key: 'channel', header: 'Channel', sort: (r) => r.channel, exportValue: (r) => CHANNEL[r.channel] ?? r.channel, cell: (r) => CHANNEL[r.channel] ?? r.channel },
-                        { key: 'what', header: 'Message', sort: (r) => r.what, exportValue: (r) => r.what, cell: (r) => <span className="text-fg-muted">{r.what}</span> },
+                        { key: 'what', header: 'Type', sort: (r) => r.what, exportValue: (r) => r.what, cell: (r) => <span className="text-fg-muted">{r.what}</span> },
+                        {
+                            key: 'text',
+                            header: 'Message',
+                            exportValue: (r) => r.text ?? '',
+                            cell: (r) =>
+                                r.text ? (
+                                    <button type="button" className="line-clamp-2 max-w-xs text-left text-sm hover:text-primary" onClick={() => setOpen(r)}>
+                                        {r.text}
+                                    </button>
+                                ) : (
+                                    <span className="text-fg-subtle">—</span>
+                                ),
+                        },
                         {
                             key: 'status',
                             header: 'Status',
@@ -82,6 +98,16 @@ export default function Delivery({ filters, counts, rows, urls }) {
                     ]}
                 />
             </div>
+            <Modal open={!!open} onOpenChange={(v) => !v && setOpen(null)} title={open ? `${CHANNEL[open.channel] ?? open.channel} to ${open.to}` : ''} className="max-w-2xl">
+                {open && (
+                    <div className="space-y-3">
+                        <div className="text-sm text-fg-muted">
+                            {formatDate(open.at, 'dd/MM/yyyy HH:mm')} · {open.what} · {STATUS[open.status][0]}
+                        </div>
+                        <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-canvas p-4 text-sm">{open.text}</div>
+                    </div>
+                )}
+            </Modal>
         </>
     );
 }

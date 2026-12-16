@@ -486,9 +486,30 @@ class Notices
         return $error ? [false, $error] : [true, $phone];
     }
 
+    /** The last SMS, WhatsApp or email text and who it was for, until it is written to the delivery log. */
+    private static $sent = null;
+
+    public static function noteSent(string $to, string $text): void
+    {
+        self::$sent = ['to' => $to, 'text' => mb_substr($text, 0, 5000)];
+    }
+
+    /** The text last sent to this recipient (once), or null. */
+    public static function takeSent(string $recipient): ?string
+    {
+        $s = self::$sent;
+        self::$sent = null;
+        if (!$s) return null;
+        $same = strcasecmp(trim($s['to']), trim($recipient)) === 0
+            || (($a = self::normalisePhone($s['to'])) && $a === self::normalisePhone($recipient));
+
+        return $same ? $s['text'] : null;
+    }
+
     /** Returns null when sent, otherwise the error message. */
     public static function sms(string $phone, string $message): ?string
     {
+        self::noteSent($phone, $message);
         if ($why = self::blocked($phone)) {
             return $why;
         }
@@ -558,6 +579,7 @@ class Notices
      */
     public static function whatsapp(string $phone, string $text): ?string
     {
+        self::noteSent($phone, $text);
         if ($why = self::blocked($phone)) {
             return $why;
         }
