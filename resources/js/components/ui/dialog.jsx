@@ -15,11 +15,11 @@ export function Modal({ open, onOpenChange, title, description, children, footer
                 <DialogPrimitive.Overlay className={overlay} />
                 <DialogPrimitive.Content
                     className={cn(
-                        'fixed inset-x-0 mx-auto top-[12vh] z-50 w-[calc(100%-2rem)] max-w-lg rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in',
+                        'fixed inset-x-0 mx-auto top-[12vh] z-50 flex max-h-[84vh] w-[calc(100%-2rem)] max-w-lg flex-col rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in',
                         className,
                     )}
                 >
-                    <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+                    <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
                         <div>
                             <DialogPrimitive.Title className="text-md font-semibold">{title}</DialogPrimitive.Title>
                             {description && (
@@ -32,8 +32,8 @@ export function Modal({ open, onOpenChange, title, description, children, footer
                             </Button>
                         </DialogPrimitive.Close>
                     </div>
-                    <div className="px-5 py-4">{children}</div>
-                    {footer && <div className="flex justify-end gap-2 border-t border-border bg-muted/60 px-5 py-3">{footer}</div>}
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+                    {footer && <div className="flex shrink-0 justify-end gap-2 rounded-b-xl border-t border-border bg-muted/60 px-5 py-3">{footer}</div>}
                 </DialogPrimitive.Content>
             </DialogPrimitive.Portal>
         </DialogPrimitive.Root>
