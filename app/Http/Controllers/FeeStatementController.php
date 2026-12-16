@@ -39,9 +39,9 @@ class FeeStatementController extends Controller
             'session' => $year,
             'current' => Fees::statement($sr->user_id, $year),
             'overall' => Fees::statement($sr->user_id)['totals'],
-            'invoice' => Fees::termInvoice($sr->user_id),
-            // Next term's bill, once the director has approved next term's bills (or they have gone out).
-            'nextInvoice' => \App\Support\NextBills::released() ? Fees::nextTermBill($sr) : null,
+            // Once next term's bills are out, parents see that bill only: it carries what is still owed from this term.
+            'invoice' => ($next = \App\Support\NextBills::released() ? Fees::nextTermBill($sr) : null) ? null : Fees::termInvoice($sr->user_id),
+            'nextInvoice' => $next,
             // Pay online with MTN MoMo (signed link, valid for a day).
             'momo' => \App\Support\MoMo::configured() ? [
                 'url' => \Illuminate\Support\Facades\URL::temporarySignedRoute('momo.pay', now()->addDay(), ['student' => $sr->user_id]),

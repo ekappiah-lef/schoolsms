@@ -59,6 +59,13 @@ class NextBills
         return $s && ($s['approved'] || $s['sent']);
     }
 
+    /** Next term's bills went out by hand (Send all bills): the daily check does not send them again. */
+    public static function markSent(): void
+    {
+        $s = self::status();
+        if ($s && $s['approved']) self::put('next_bills_sent', $s['key']);
+    }
+
     public static function approve(bool $yes): void
     {
         $s = self::status();

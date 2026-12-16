@@ -68,13 +68,18 @@ export default function FeeStatement({ school, student, session, invoice, nextIn
                                 </div>
                             )}
                         </section>
-                    ) : (
+                    ) : !nextInvoice ? (
                         <p className="p-6 text-sm text-fg-muted">No fees have been billed yet.</p>
-                    )}
+                    ) : null}
 
                     {nextInvoice && (
-                        <section className="border-t border-border p-6">
+                        <section className="p-6">
                             <TermInvoice invoice={nextInvoice} />
+                            {paid && (
+                                <div className={`mt-4 rounded-lg px-4 py-3 text-sm font-medium ${paid.status === 'successful' ? 'bg-success-soft text-success-fg' : 'bg-danger-soft text-danger-fg'}`}>
+                                    {paid.status === 'successful' ? `Payment of GHS ${formatMoney(paid.amount)} received. Thank you.` : paid.status === 'pending' ? 'Your payment is being confirmed. It will show here shortly.' : 'The payment was not completed.'}
+                                </div>
+                            )}
                             {online && (
                                 <div className="mt-4">
                                     <OnlinePay url={online.url} maxAmount={nextInvoice.payable} test={online.test} />

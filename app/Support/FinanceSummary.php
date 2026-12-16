@@ -79,6 +79,34 @@ class FinanceSummary
     }
 
     /** School-fee bills of a school year in the given terms: one row per student bill. */
+    /**
+     * Next term's bills once they are out (approved or sent) and before the term charges them: school fees (amount
+     * and discount) and services for each student in school who is not billed for that term yet. Nothing is paid on them.
+     */
+    public static function sentBills(string $session, array $terms): array
+    {
+        $s = \App\Support\NextBills::status();
+        if (!$s || !($s['approved'] || $s['sent']) || $s['year'] !== $session || !in_array((int) $s['term'], array_map('intval', $terms), true)) return [];
+
+        return \Illuminate\Support\Facades\Cache::remember('sent_bills:'.$s['key'].':'.DB::table('payment_records')->max('updated_at').':'.DB::table('optional_fee_charges')->max('updated_at').':'.DB::table('student_records')->max('updated_at'), 600, function () use ($s) {
+            $billed = DB::table('payment_records as pr')->join('payments as p', 'p.id', '=', 'pr.payment_id')->where(['pr.year' => $s['year'], 'p.term' => $s['term']])->pluck('pr.student_id')->flip();
+            $out = [];
+            foreach (\App\Models\StudentRecord::where('grad', 0)->where('not_billed', 0)->get() as $sr) {
+                if (isset($billed[$sr->user_id])) continue;
+                $fees = \App\Support\Fees::paymentsFor($sr, $s['year'])->where('term', $s['term']);
+                $n = \App\Support\Fees::nextTermFees($sr, \App\Helpers\Qs::getCurrentSession(), \App\Support\Fees::termNow(\App\Helpers\Qs::getCurrentSession()));
+                $gross = Money::r($fees->sum('amount'));
+                $out[] = [
+                    'student' => $sr->user_id, 'class' => optional($fees->first())->my_class_id ?: $sr->my_class_id,
+                    'gross' => $gross, 'discount' => Money::r(max($gross - $n['school'], 0)),
+                    'services' => array_map(function ($l) { return [$l[3] ?? 'direct', Money::r($l[1])]; }, $n['service_lines']),
+                ];
+            }
+
+            return $out;
+        });
+    }
+
     protected static function schoolLines(string $session, array $terms)
     {
         // A credit brought forward (negative amount) is not a bill: it is reported on its own (credits()).
@@ -151,6 +179,19 @@ class FinanceSummary
                 $services[$c->group]['amount'] += $c->amount;
                 $services[$c->group]['paid'] += $c->paid;
                 $services[$c->group]['students'][$c->student_id] = true;
+            }
+            // Next term once its bills are out: what each student was billed, until the term starts and charges it.
+            foreach (self::sentBills($session, $terms) as $b) {
+                $cls = $b['class'];
+                $add($cls, 'gross', $b['gross']);
+                $add($cls, 'discount', $b['discount']);
+                $byClass[$cls]['students'][$b['student']] = true;
+                foreach ($b['services'] as [$group, $amount]) {
+                    $add($cls, 'oAmount', $amount);
+                    $services[$group] = $services[$group] ?? ['amount' => 0, 'paid' => 0, 'students' => []];
+                    $services[$group]['amount'] += $amount;
+                    $services[$group]['students'][$b['student']] = true;
+                }
             }
         }
 

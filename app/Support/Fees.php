@@ -477,9 +477,9 @@ class Fees
      * kept (they must be reset first) and reported. Earlier terms are not touched.
      * Shop sales are never touched here: they are sold and returned under Sales.
      */
-    public static function syncOptional(int $studentId, string $year, array $sel, bool $byDays = false): array
+    public static function syncOptional(int $studentId, string $year, array $sel, bool $byDays = false, ?int $term = null): array
     {
-        $term = self::termNow($year);
+        $term = $term ?: self::termNow($year);
         $wanted = collect(self::chargesFromSelection($sel, $studentId));
         // Started mid-term (admission or a new service): only the school days left are charged.
         $share = $byDays ? self::termShareLeft() : 1.0;
@@ -968,6 +968,20 @@ class Fees
         return $made;
     }
 
+    /** Bill next term's services to one student now (paid early), as next term's bill shows them. Returns how many. */
+    public static function billNextTermServices(StudentRecord $sr): int
+    {
+        $year = Qs::getCurrentSession();
+        [$nYear, $nTerm] = self::nextTerm($year, self::termNow($year));
+        if ($sr->not_billed || $nYear !== $year) return 0;
+        if (OptionalFeeCharge::where(['student_id' => $sr->user_id, 'year' => $nYear, 'term' => $nTerm])->whereNotIn('group', ['sales', 'direct'])->exists()) return 0;
+        $plan = self::plannedServices($sr, $nYear.':'.$nTerm) ?? (School::has('services_no_carry_over') ? null : self::carriedServices($sr->user_id, $year));
+        if (!$plan) return 0;
+        self::syncOptional($sr->user_id, $nYear, $plan, false, $nTerm);
+
+        return OptionalFeeCharge::where(['student_id' => $sr->user_id, 'year' => $nYear, 'term' => $nTerm])->count();
+    }
+
     /** Whether the bill shows a discount column: the discount type's name, true for a discount without a type, or null. */
     protected static function discountColumn(array $table, ?FeeDiscount $type)
     {
@@ -1037,8 +1051,8 @@ class Fees
         $early = $sr->next_discount_id ? null : EarlyPayment::offer($bills, $type, $n['year'], $n['term']);
 
         return ['table' => $table, 'early' => $early ? self::earlyLine($early, Money::r($current + $owed)) : null,
-            // What can be paid before the term starts: what is owed and next term's school fees.
-            'payable' => Money::r($owed + ($early ? $early['school'] : $n['school'])), 'billed' => $billed,
+            // What can be paid before the term starts: what is owed and next term's whole bill.
+            'payable' => Money::r($owed + ($early ? $early['school'] : $n['school']) + $n['services']), 'billed' => $billed,
             'itemised' => self::discountColumn($table, $type), 'label' => $n['label'], 'current' => ['balance' => $current], 'forward' => ['total' => $owed],
             'total' => Money::r($current + $owed), 'credit' => 0.0, 'next' => true];
     }
@@ -1081,14 +1095,14 @@ class Fees
             if ($k <= $upTo) $owed += $due;
             elseif ($k === $nKey && !in_array($c->group, ['sales', 'direct'], true)) {
                 $services += $due;
-                $serviceLines[] = [$c->label, $due, Money::r($c->discount)];
+                $serviceLines[] = [$c->label, $due, Money::r($c->discount), $c->group];
                 $billedNextServices = true;
             }
         }
         if (!$billedNextServices) {
             $rows = self::chargesFromSelection(self::plannedServices($sr, $nKey) ?? self::carriedServices($sr->user_id, $year), $sr->user_id);
             $services = Money::r(collect($rows)->sum('amount'));
-            $serviceLines = array_map(function ($r) { return [$r['label'], Money::r($r['amount']), Money::r($r['discount'])]; }, $rows);
+            $serviceLines = array_map(function ($r) { return [$r['label'], Money::r($r['amount']), Money::r($r['discount']), $r['group'] ?? 'direct']; }, $rows);
         }
 
         return [
@@ -1154,8 +1168,9 @@ class Fees
             $left = Money::r($left - $pay);
         }
 
-        // What is left goes to next term's school fees, once next term's bills are out.
-        if ($left > 0 && NextBills::released() && ($sr = StudentRecord::where(['user_id' => $studentId, 'grad' => 0])->first()) && self::billNextTerm($sr)) {
+        // What is left goes to next term's bill (school fees, then services), once next term's bills are out.
+        if ($left > 0 && NextBills::released() && ($sr = StudentRecord::where(['user_id' => $studentId, 'grad' => 0])->first())
+            && (self::billNextTerm($sr) || self::billNextTermServices($sr))) {
             return array_merge($applied, self::applyToBills($studentId, $left, $method, $reference));
         }
 

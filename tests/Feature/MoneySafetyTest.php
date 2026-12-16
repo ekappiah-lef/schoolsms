@@ -538,4 +538,26 @@ class MoneySafetyTest extends TestCase
         $this->assertSame(0.0, Money::r($pr->fresh()->balance));
         $this->assertNotNull(PaymentRecord::find($pr->id));
     }
+
+    public function test_paying_next_terms_whole_bill_early_covers_school_fees_and_services()
+    {
+        $year = $this->t1->year;
+        $start = substr($year, 0, 4);
+        DB::table('school_terms')->updateOrInsert(['year' => $year, 'term' => 1], ['starts_on' => "$start-09-07", 'ends_on' => "$start-12-16"]);
+        \App\Support\SchoolCalendar::forget();
+        DB::table('settings')->where('type', 'next_bills_hold')->delete();
+        DB::table('settings')->updateOrInsert(['type' => 'next_bills_approved'], ['description' => $year.':1']);
+        $lunch = \App\Models\FeeOption::create(['group' => 'feeding', 'name' => 'Early lunch', 'amount' => 300, 'active' => true]);
+        $this->sr->update(['next_services' => json_encode(['for' => $year.':2', 'services' => ['feeding' => [$lunch->id], 'extracurricular' => [], 'bus_route_id' => '', 'bus_direction' => '']])]);
+        $sr = $this->sr->fresh();
+
+        $bill = Fees::nextTermBill($sr);
+        $this->assertTrue(\App\Support\NextBills::released());
+        $applied = Fees::applyPayment($sr->user_id, $bill['payable'], 'Mobile payment');
+        $this->assertEquals(Money::r($bill['payable']), Money::r(collect($applied)->sum('amount')));
+        $charge = \App\Models\OptionalFeeCharge::where(['student_id' => $sr->user_id, 'year' => $year, 'term' => 2, 'fee_option_id' => $lunch->id])->first();
+        $this->assertNotNull($charge);
+        $this->assertSame(0.0, $charge->balance);
+        $this->assertSame(0.0, Money::r(Fees::nextTermBill($sr->fresh())['payable']));
+    }
 }

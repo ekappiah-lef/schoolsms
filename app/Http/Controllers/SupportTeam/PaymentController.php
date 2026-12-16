@@ -214,6 +214,7 @@ class PaymentController extends Controller
             collect(Notices::sendInvoice($sr, $bill))->where('status', 'sent')->count() ? $sent++ : $held++;
         }
         $next = min($offset + 15, $total);
+        if ($kind === 'next' && $next >= $total) \App\Support\NextBills::markSent();
 
         return response()->json(['ok' => true, 'sent' => $sent, 'held' => $held, 'not_set' => $notSet, 'clear' => $clear, 'next' => $next, 'total' => $total, 'done' => $next >= $total]);
     }
