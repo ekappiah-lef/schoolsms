@@ -584,6 +584,13 @@ class MoneySafetyTest extends TestCase
         $this->assertGreaterThan(0, Fees::termInvoice($sr->user_id)['total']);
         $this->assertSame(0.0, Fees::owedForReport($sr->user_id, $exam));
 
+        // Paid in the early days: a Term 1 bill counts as Term 1 money, a Term 2 bill as Term 2 money.
+        $t1pr = PaymentRecord::where('student_id', $sr->user_id)->where('id', '!=', $t2->id)->first();
+        DB::table('receipts')->insert([['pr_id' => $t1pr->id, 'amt_paid' => 70, 'balance' => 0, 'year' => $year, 'paid_on' => "$start-12-16", 'method' => 'Cash'], ['pr_id' => $t2->id, 'amt_paid' => 30, 'balance' => 0, 'year' => $year, 'paid_on' => "$start-12-16", 'method' => 'Cash']]);
+        $cash = function ($t) use ($year) { return \App\Support\Money::r(\App\Support\TermSelection::of([$year.':'.$t])->apply(DB::table('receipts'), 'paid_on')->where('paid_on', substr($year, 0, 4).'-12-16')->sum('amt_paid')); };
+        $this->assertEquals([70.0, 30.0], [$cash(1), $cash(2)]);
+        $this->assertEquals(100.0, \App\Support\Money::r(\App\Support\TermSelection::of([$year.':1', $year.':2'])->apply(DB::table('receipts as r'), 'r.paid_on')->where('r.paid_on', "$start-12-16")->sum('r.amt_paid')));
+
         // No fee reminders before the term itself starts, then they carry on as set.
         DB::table('settings')->updateOrInsert(['type' => 'fee_reminders'], ['description' => '7']);
         DB::table('settings')->updateOrInsert(['type' => 'fee_reminders_last'], ['description' => "$start-12-01"]);

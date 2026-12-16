@@ -77,6 +77,23 @@ class SchoolCalendar
         return self::$early;
     }
 
+    /**
+     * Terms opened early, from the day they opened to the day before they start: [[session, term, from, to], …].
+     * Fees paid in those days count for the term of the bill they paid.
+     */
+    public static function earlyDays(): array
+    {
+        $out = [];
+        foreach (self::openedEarly() as $key => $day) {
+            [$session, $t] = explode(':', $key);
+            $row = self::terms($session)[(int) $t] ?? null;
+            $from = Carbon::parse($day)->startOfDay();
+            if ($row && $row->starts_on && $from->lt($row->starts_on)) $out[] = [$session, (int) $t, $from, $row->starts_on->copy()->subDay()->endOfDay()];
+        }
+
+        return $out;
+    }
+
     /** [school-year start, term] for a date. */
     public static function termOf(Carbon $d): array
     {

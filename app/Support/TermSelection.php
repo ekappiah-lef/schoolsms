@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The terms the finance pages report on, from ?periods=2025-2026:3,2026-2027:1 (the Academic Period
@@ -104,13 +105,50 @@ class TermSelection
     public function apply($query, string $column, bool $date = false)
     {
         $ranges = $this->ranges();
+        // Fees paid after a term opened early but before it starts count for the term of the bill paid.
+        $early = $this->earlyFees($query);
 
-        return $query->where(function ($q) use ($ranges, $column, $date) {
+        return $query->where(function ($q) use ($ranges, $column, $date, $early) {
             if (!$ranges) $q->whereRaw('1 = 0');
             foreach ($ranges as [$from, $to]) {
                 $q->orWhereBetween($column, $date ? [$from->toDateString(), $to->toDateString()] : [$from, $to]);
             }
+            foreach ($early as [$days, $earlier, $add]) {
+                if ($add) $q->orWhere(function ($w) use ($column, $days, $earlier) { $w->whereBetween($column, $days)->whereRaw($earlier); });
+            }
+        })->where(function ($q) use ($column, $early) {
+            foreach ($early as [$days, $earlier, $add]) {
+                if (!$add) $q->whereRaw('not ('.$column.' between ? and ? and '.$earlier.')', $days);
+            }
         });
+    }
+
+    /**
+     * For a query on fee receipts: the days of terms opened early, with the condition "paid a bill of an earlier
+     * term", and whether those payments are added (the earlier term is chosen, the early one not) or taken out.
+     */
+    protected function earlyFees($query): array
+    {
+        $base = $query instanceof \Illuminate\Database\Eloquent\Builder ? $query->getQuery() : $query;
+        $from = $base instanceof \Illuminate\Database\Query\Builder && is_string($base->from) ? $base->from : '';
+        if (!preg_match('/^(receipts|optional_fee_receipts)(?:\s+as\s+(\w+))?$/i', trim($from), $m)) return [];
+        $alias = $m[2] ?? $m[1];
+        $out = [];
+        foreach (SchoolCalendar::earlyDays() as [$session, $t, $dFrom, $dTo]) {
+            $y = (int) substr($session, 0, 4);
+            $prev = $t > 1 ? $session.':'.($t - 1) : ($y - 1).'-'.$y.':3';
+            $has = in_array($session.':'.$t, $this->keys, true);
+            $hasPrev = in_array($prev, $this->keys, true);
+            if ($has === $hasPrev) continue;
+            $q = DB::getPdo();
+            $before = '(%1$s.year < '.$q->quote($session).' or (%1$s.year = '.$q->quote($session).' and coalesce(%2$s.term, 1) < '.$t.'))';
+            $earlier = strtolower($m[1]) === 'receipts'
+                ? 'exists (select 1 from payment_records ep join payments epp on epp.id = ep.payment_id where ep.id = '.$alias.'.pr_id and '.sprintf($before, 'ep', 'epp').')'
+                : 'exists (select 1 from optional_fee_charges ec where ec.id = '.$alias.'.charge_id and '.sprintf($before, 'ec', 'ec').')';
+            $out[] = [[$dFrom->toDateString(), $dTo->toDateString()], $earlier, $hasPrev];
+        }
+
+        return $out;
     }
 
     /** Whether a moment ("Y-m-d H:i:s") falls in the chosen terms. */
