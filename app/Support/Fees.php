@@ -725,6 +725,7 @@ class Fees
                     'pay' => route('payments.pay_now', Qs::hash($pr->id)),
                     'reset' => Qs::userIsSuperAdmin() ? route('payments.reset_record', Qs::hash($pr->id)) : null,
                     'cancel' => BillCancel::urlFor('school', $pr->id),
+                    'writeOff' => BillCancel::writeOffUrl('school', $pr->id),
                     'receipt' => route('payments.receipts', Qs::hash($pr->id)),
                 ] : null,
             ];
@@ -754,6 +755,7 @@ class Fees
                     'pay' => route('optional_fees.pay', Qs::hash($c->id)),
                     'reset' => Qs::userIsSuperAdmin() ? route('optional_fees.reset', Qs::hash($c->id)) : null,
                     'cancel' => BillCancel::urlFor('optional', $c->id),
+                    'writeOff' => BillCancel::writeOffUrl('optional', $c->id),
                 ] : null,
             ];
         })->values();

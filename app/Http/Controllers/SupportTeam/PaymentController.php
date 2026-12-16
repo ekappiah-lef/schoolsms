@@ -680,6 +680,20 @@ class PaymentController extends Controller
         return Qs::json($msg, $ok);
     }
 
+    /** Write off what is still owed on a bill with payments on it; the payments stay. */
+    public function writeOff(Request $req, $kind, $id)
+    {
+        if (!\App\Support\BillCancel::allowed()) return Qs::json(__('msg.denied'), false);
+        $reason = trim((string) $req->input('reason'));
+        if (mb_strlen($reason) < 5) return Qs::json('Give a reason for writing off this balance (at least 5 characters).', false);
+        $id = (int) $id;
+        [$ok, $msg] = \App\Support\BillCancel::needsDirector($kind, $id)
+            ? \App\Support\BillCancel::request($kind, $id, $reason, true)
+            : \App\Support\BillCancel::writeOff($kind, $id, $reason);
+
+        return Qs::json($msg, $ok);
+    }
+
     public function reset_record(Request $req, $id)
     {
         if (!Qs::userIsSuperAdmin()) {

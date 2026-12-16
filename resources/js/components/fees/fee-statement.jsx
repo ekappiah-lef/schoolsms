@@ -127,6 +127,7 @@ export function SchoolFeesInvoice({ records, onPaid, confirm, actions }) {
                                                         receiptUrl={r.receipts.length ? r.urls.receipt : null}
                                                         onReset={r.paid > 0 && r.urls.reset ? () => reversePayments(r.urls.reset, r.title, r.paid, onPaid) : null}
                                                         onCancel={r.paid <= 0 && r.urls.cancel ? () => cancelBill(r.urls.cancel, r.title, r.amount, onPaid) : null}
+                                                        onWriteOff={r.paid > 0 && r.balance > 0 && r.urls.writeOff ? () => writeOff(r.urls.writeOff, r.title, r.balance, onPaid) : null}
                                                     />
                                                 )}
                                             </td>
@@ -213,6 +214,7 @@ export function OptionalFeesInvoice({ charges, onPaid, confirm }) {
                                                             label={c.label}
                                                             onReset={c.urls.reset && c.paid > 0 ? () => reversePayments(c.urls.reset, c.label, c.paid, onPaid) : null}
                                                             onCancel={c.urls.cancel && c.paid <= 0 ? () => cancelBill(c.urls.cancel, c.label, c.amount, onPaid) : null}
+                                                            onWriteOff={c.urls.writeOff && c.paid > 0 && c.balance > 0 ? () => writeOff(c.urls.writeOff, c.label, c.balance, onPaid) : null}
                                                         />
                                                     )}
                                                 </td>
@@ -272,8 +274,21 @@ async function cancelBill(url, label, amount, onDone) {
     if (r.ok) onDone?.();
 }
 
-function RowMenu({ label, receiptUrl, onReset, onCancel }) {
-    if (!receiptUrl && !onReset && !onCancel) return null;
+/** Write off what is still owed on a bill that was partly paid; the payments stay. */
+async function writeOff(url, label, balance, onDone) {
+    const reason = window.prompt(`Write off ${formatMoney(balance)} still owed on "${label}"?\n\nThe payments stay. Give the reason:`);
+    if (reason === null) return;
+    if (reason.trim().length < 5) {
+        toast.error('Give a reason of at least 5 characters.');
+        return;
+    }
+    const r = await submitForm(url, { reason: reason.trim() });
+    r.ok ? toast.success(r.message) : toast.error(r.message);
+    if (r.ok) onDone?.();
+}
+
+function RowMenu({ label, receiptUrl, onReset, onCancel, onWriteOff }) {
+    if (!receiptUrl && !onReset && !onCancel && !onWriteOff) return null;
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -294,6 +309,12 @@ function RowMenu({ label, receiptUrl, onReset, onCancel }) {
                     <DropdownMenuItem destructive onSelect={onReset}>
                         <RotateCcw />
                         Reverse payments
+                    </DropdownMenuItem>
+                )}
+                {onWriteOff && (
+                    <DropdownMenuItem destructive onSelect={onWriteOff}>
+                        <XCircle />
+                        Write off balance
                     </DropdownMenuItem>
                 )}
                 {onCancel && (

@@ -196,6 +196,7 @@ Route::group(['middleware' => 'auth'], function () {
             Route::post('select_class', 'PaymentController@select_class')->name('payments.select_class');
             Route::delete('reset_record/{id}', 'PaymentController@reset_record')->name('payments.reset_record');
             Route::delete('cancel/{kind}/{id}', 'PaymentController@cancelBill')->where('kind', 'school|optional')->name('payments.cancel_bill');
+            Route::post('write-off/{kind}/{id}', 'PaymentController@writeOff')->where('kind', 'school|optional')->name('payments.write_off');
             Route::post('pay_now/{id}', 'PaymentController@pay_now')->name('payments.pay_now');
             Route::post('invoice/{id}/send', 'PaymentController@sendInvoice')->name('payments.send_invoice');
             Route::post('invoice/{id}/send-report', 'PaymentController@sendReport')->name('payments.send_report');

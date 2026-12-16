@@ -7,6 +7,7 @@ use App\Models\FeeDiscount;
 use App\Models\Payment;
 use App\Models\PaymentRecord;
 use App\Support\Fees;
+use App\Support\Money;
 use App\Support\SchoolConfig;
 use App\User;
 use Carbon\Carbon;
@@ -504,5 +505,37 @@ class MoneySafetyTest extends TestCase
         SchoolConfig::set('features', ['accountant_exits_students']);
         $this->as('accountant')->postJson(route('students.leave', $hash), ['left_on' => '2026-12-15'])->assertJson(['ok' => true]);
         $this->assertSame('left', $this->sr->fresh()->status);
+    }
+
+    public function test_writing_off_a_partly_paid_bill_keeps_the_payments()
+    {
+        $pr = $this->unpaid();
+        $gross = $pr->billAmount();
+        Fees::applyPayment($this->sr->user_id, 500, 'Cash');
+        $pr->refresh();
+        $owed = Money::r($gross - $pr->discount - 500);
+        $this->assertSame(500.0, Money::r($pr->amt_paid));
+
+        $this->as('accountant')->postJson(route('payments.write_off', ['school', Qs::hash($pr->id)]), ['reason' => 'Left the school'])->assertJson(['ok' => true]);
+        $pr->refresh();
+        $this->assertSame(0.0, Money::r($pr->balance));
+        $this->assertSame(500.0, Money::r($pr->amt_paid));
+        $this->assertSame(1, DB::table('receipts')->where('pr_id', $pr->id)->count());
+        $log = DB::table('finance_logs')->where('action', 'write_off')->orderByDesc('id')->first();
+        $this->assertSame($owed, Money::r($log->amount));
+
+        // Put back from the audit trail.
+        $this->as('super_admin')->postJson(route('finance.audit.restore', $log->id))->assertJson(['ok' => true]);
+        $this->assertSame($owed, Money::r($pr->fresh()->balance));
+
+        // A pupil who has exited: the accountant's write-off waits for the director.
+        SchoolConfig::set('features', ['exited_bill_cancel_director']);
+        $this->sr->update(['status' => 'left', 'grad' => 1, 'left_on' => '2026-12-15']);
+        $this->as('accountant')->postJson(route('payments.write_off', ['school', Qs::hash($pr->id)]), ['reason' => 'Left the school'])->assertJson(['msg' => 'Sent to the director for approval.']);
+        $this->assertSame($owed, Money::r($pr->fresh()->balance));
+        $req = DB::table('finance_logs')->where('action', 'cancel_request')->max('id');
+        $this->as('super_admin')->postJson(route('finance.audit.decide', $req), ['approve' => '1'])->assertJson(['ok' => true]);
+        $this->assertSame(0.0, Money::r($pr->fresh()->balance));
+        $this->assertNotNull(PaymentRecord::find($pr->id));
     }
 }

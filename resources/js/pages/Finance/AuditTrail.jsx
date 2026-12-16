@@ -126,7 +126,7 @@ function Details({ r }) {
         const done = r.after ?? {};
         return (
             <div className="text-xs text-fg-muted">
-                <div className="font-medium text-fg">{b.bill}</div>
+                <div className="font-medium text-fg">{b.what === 'write_off' ? 'Write off balance' : 'Cancel bill'}: {b.bill}</div>
                 {done.approved_by && <div>Approved {formatDate(done.at, 'dd/MM/yyyy HH:mm')} · {done.approved_by}</div>}
                 {done.declined_by && <div>Declined {formatDate(done.at, 'dd/MM/yyyy HH:mm')} · {done.declined_by}</div>}
                 {!r.after && !r.decide_url && <div>Waiting for the director</div>}
@@ -143,7 +143,7 @@ function Details({ r }) {
             </div>
         );
     }
-    if (r.action === 'cancel_bill' || r.action === 'restore_bill') {
+    if (r.action === 'cancel_bill' || r.action === 'restore_bill' || r.action === 'write_off') {
         return (
             <div className="text-xs text-fg-muted">
                 <div className="font-medium text-fg">{b.bill}</div>
