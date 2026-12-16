@@ -32,6 +32,7 @@ class SchoolCalendar
 
     public static function forget(): void
     {
+        self::$early = null;
         self::$cache = [];
         self::$events = [];
     }
@@ -54,8 +55,26 @@ class SchoolCalendar
         $t = self::terms($y.'-'.($y + 1));
         $b2 = isset($t[2]) && $t[2]->starts_on ? $t[2]->starts_on->copy()->startOfDay() : Carbon::create($y + 1, 1, 1);
         $b3 = isset($t[3]) && $t[3]->starts_on ? $t[3]->starts_on->copy()->startOfDay() : Carbon::create($y + 1, 5, 1);
+        // A term opened early for fees (Settings: open_term_early {"2026-2027:2": "2026-12-16"}): it counts from that day.
+        foreach (self::openedEarly() as $key => $day) {
+            if ($key === $y.'-'.($y + 1).':2') $b2 = $b2->min(Carbon::parse($day)->startOfDay());
+            if ($key === $y.'-'.($y + 1).':3') $b3 = $b3->min(Carbon::parse($day)->startOfDay());
+        }
 
         return [$b2, $b3->max($b2->copy()->addDay())];
+    }
+
+    protected static $early;
+
+    /** Terms opened early: {"2026-2027:2": "2026-12-16"}. */
+    public static function openedEarly(): array
+    {
+        if (self::$early === null) {
+            $v = Schema::hasTable('settings') ? DB::table('settings')->where('type', 'open_term_early')->value('description') : null;
+            self::$early = (array) (json_decode((string) $v, true) ?: []);
+        }
+
+        return self::$early;
     }
 
     /** [school-year start, term] for a date. */

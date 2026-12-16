@@ -59,7 +59,10 @@ class ReportRelease
     {
         $year = \App\Helpers\Qs::getCurrentSession();
 
-        return DB::table('exams')->where(['year' => $year, 'term' => Fees::termNow($year)])->where('name', '!=', 'TEST EXAM')->orderBy('id')->first();
+        // This term's exam once it has results; until then the last term's (its reports still go out after the term moves on).
+        return DB::table('exams')->where('year', $year)->where('term', '<=', Fees::termNow($year))->where('name', '!=', 'TEST EXAM')
+            ->whereExists(function ($q) { $q->select(DB::raw(1))->from('exam_records')->whereColumn('exam_records.exam_id', 'exams.id'); })
+            ->orderByDesc('term')->orderBy('id')->first();
     }
 
     /** For the student's payments page: this term's report, when the student has a result, and when it last went to the parents. */
@@ -81,7 +84,7 @@ class ReportRelease
         $sr = StudentRecord::where('user_id', $studentId)->with(['user', 'my_parent'])->first();
         if (!$sr) return [false, 'Student not found.'];
         if (MarkApprovals::unapproved($exam->id, $exr->my_class_id, $exr->section_id, $exam->year)) return [false, 'Not sent: the marks of this class are not approved yet.'];
-        $owed = Money::r(Fees::termInvoice($studentId)['total']);
+        $owed = Fees::owedForReport($studentId, (int) $exam->id);
         if ($owed > 0) return [false, 'Not sent: '.$sr->user->name.' still owes GHS '.Money::fmt($owed).'.'];
 
         $c = app(MarkController::class);
@@ -102,7 +105,7 @@ class ReportRelease
         $sr = StudentRecord::where(['user_id' => $studentId, 'grad' => 0])->with(['user', 'my_parent'])->first();
         if (!$sr) return 'no student';
         if (MarkApprovals::unapproved($r['exam'], $exr->my_class_id, $exr->section_id, $r['year'])) return 'unapproved';
-        if (Money::r(Fees::termInvoice($studentId)['total']) > 0) return 'owing';
+        if (Fees::owedForReport($studentId, (int) $r['exam']) > 0) return 'owing';
         if (NotificationLog::where(['student_id' => $studentId, 'kind' => 'report', 'status' => 'sent'])->where('created_at', '>=', $r['at'])->exists()) return 'already';
 
         $send = $send ?: function (StudentRecord $sr, int $examId, string $year) {

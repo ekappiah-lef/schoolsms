@@ -560,4 +560,28 @@ class MoneySafetyTest extends TestCase
         $this->assertSame(0.0, $charge->balance);
         $this->assertSame(0.0, Money::r(Fees::nextTermBill($sr->fresh())['payable']));
     }
+
+    public function test_a_term_opened_early_is_the_current_term_for_fees_but_reports_look_at_their_own_term()
+    {
+        $year = $this->t1->year;
+        $start = (int) substr($year, 0, 4);
+        DB::table('school_terms')->updateOrInsert(['year' => $year, 'term' => 2], ['starts_on' => ($start + 1).'-01-12', 'ends_on' => ($start + 1).'-03-24']);
+        Carbon::setTestNow("$start-12-16 10:00");
+        \App\Support\SchoolCalendar::forget();
+        $this->assertSame(1, Fees::termNow($year));
+        DB::table('settings')->updateOrInsert(['type' => 'open_term_early'], ['description' => json_encode([$year.':2' => "$start-12-16"])]);
+        \App\Support\SchoolCalendar::forget();
+        $this->assertSame(2, Fees::termNow($year));
+        $this->assertSame([$start, 1], \App\Support\FinancePeriod::termOf(Carbon::parse("$start-12-15")));
+
+        $sr = $this->sr->fresh();
+        Fees::billDueTerms();
+        $t2 = PaymentRecord::where('student_id', $sr->user_id)->where('year', $year)->whereHas('payment', function ($q) { $q->where('term', 2); })->first();
+        $this->assertNotNull($t2);
+        $exam = DB::table('exams')->where(['term' => 1, 'year' => $year])->value('id') ?: DB::table('exams')->insertGetId(['name' => 'Term one', 'term' => 1, 'year' => $year]);
+        $this->assertGreaterThan(0, Fees::owedForReport($sr->user_id, $exam));   // Term 1 still owed: no report
+        foreach (PaymentRecord::where('student_id', $sr->user_id)->get() as $pr) if ($pr->id !== $t2->id) $pr->update(['amt_paid' => $pr->billAmount() - $pr->discount, 'balance' => 0, 'paid' => 1]);
+        $this->assertGreaterThan(0, Fees::termInvoice($sr->user_id)['total']);
+        $this->assertSame(0.0, Fees::owedForReport($sr->user_id, $exam));
+    }
 }

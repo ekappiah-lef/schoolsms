@@ -121,6 +121,28 @@ class Fees
     }
 
     /** Term a service charge or shop sale belongs to. */
+    /**
+     * What a student still owes for a report card: fees up to the report's term (and earlier years), so a later
+     * term already billed does not hold back this term's report. Without an exam: what is owed now.
+     */
+    public static function owedForReport(int $studentId, ?int $examId = null): float
+    {
+        $exam = $examId ? DB::table('exams')->find($examId) : null;
+        if (!$exam || !$exam->term) return max(Money::r(self::termInvoice($studentId)['total']), 0.0);
+        $upTo = $exam->year.':'.(int) $exam->term;
+        $owed = 0.0;
+        foreach (PaymentRecord::where('student_id', $studentId)->with('payment')->get() as $pr) {
+            if (!$pr->payment || $pr->year.':'.(int) $pr->payment->term > $upTo) continue;
+            $owed += $pr->billAmount() - Money::r($pr->discount) - Money::r($pr->amt_paid);
+        }
+        foreach (OptionalFeeCharge::where('student_id', $studentId)->get() as $c) {
+            if ($c->year.':'.self::chargeTerm($c) > $upTo) continue;
+            $owed += Money::r($c->amount) - Money::r($c->amt_paid);
+        }
+
+        return max(Money::r($owed), 0.0);
+    }
+
     public static function chargeTerm(OptionalFeeCharge $c): int
     {
         return $c->group === 'sales' ? FinanceSummary::saleTerm($c->created_at ?: now(), $c->year) : ((int) $c->term ?: 1);

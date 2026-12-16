@@ -117,7 +117,7 @@ class MarkController extends Controller
         }
 
         // Schools with report_after_fees_cleared: parents and students see results once fees are paid.
-        if (!Qs::userIsTeamSAT() && $this->owedBeforeReport((int) $student_id) > 0) {
+        if (!Qs::userIsTeamSAT() && $this->owedBeforeReport((int) $student_id, (int) $exam_id) > 0) {
             return redirect()->route('dashboard')->with('pop_error', 'The report is available once the fees are paid.');
         }
 
@@ -221,7 +221,7 @@ class MarkController extends Controller
             return $this->noStudentRecord();
         }
 
-        if (!Qs::userIsTeamSAT() && $this->owedBeforeReport((int) $student_id) > 0) {
+        if (!Qs::userIsTeamSAT() && $this->owedBeforeReport((int) $student_id, (int) $exam_id) > 0) {
             return redirect()->route('dashboard')->with('pop_error', 'The report is available once the fees are paid.');
         }
 
@@ -296,7 +296,7 @@ class MarkController extends Controller
         if (\App\Support\MarkApprovals::unapproved($exam_id, $exr->my_class_id, $exr->section_id, $year)) {
             return Qs::json('Not sent: the HOD has not approved the marks of this class yet.', false);
         }
-        if ($owed = $this->owedBeforeReport((int) $student_id)) {
+        if ($owed = $this->owedBeforeReport((int) $student_id, (int) $exam_id)) {
             return Qs::json('Not sent: '.$sr->user->name.' still owes GHS '.\App\Support\Money::fmt($owed).'. The report can be sent once fees are paid; the bill can be sent now.', false);
         }
         $r = collect($this->sendReport($sr, $exam_id, $year));
@@ -323,7 +323,7 @@ class MarkController extends Controller
         foreach ($records as $exr) {
             $sr = $this->student->getRecord(['user_id' => $exr->student_id])->first();
             if (!$sr) continue;
-            if ($this->owedBeforeReport((int) $exr->student_id)) { $owing++; continue; }
+            if ($this->owedBeforeReport((int) $exr->student_id, (int) $exam_id)) { $owing++; continue; }
             collect($this->sendReport($sr, $exam_id, $this->year))->where('status', 'sent')->count() ? $sent++ : $held++;
         }
 
@@ -331,11 +331,11 @@ class MarkController extends Controller
     }
 
     /** Schools with report_after_fees_cleared: what the student still owes (0 when clear, or when the switch is off). */
-    protected function owedBeforeReport(int $studentId): float
+    protected function owedBeforeReport(int $studentId, ?int $examId = null): float
     {
         if (!\App\Support\School::has('report_after_fees_cleared')) return 0.0;
 
-        return max(\App\Support\Money::r(\App\Support\Fees::termInvoice($studentId)['total']), 0.0);
+        return \App\Support\Fees::owedForReport($studentId, $examId);
     }
 
     /**
@@ -350,7 +350,7 @@ class MarkController extends Controller
             $sr = $this->student->getRecord(['user_id' => $exr->student_id])->first();
             if (!$sr) continue;
             if (\App\Support\MarkApprovals::unapproved($examId, $exr->my_class_id, $exr->section_id, $year)) { $n['unapproved']++; continue; }
-            if ($this->owedBeforeReport((int) $sr->user_id) > 0) { $n['owing']++; continue; }
+            if ($this->owedBeforeReport((int) $sr->user_id, $examId) > 0) { $n['owing']++; continue; }
             try {
                 $sent = collect($this->sendReport($sr, $examId, $year))->where('status', 'sent')->count();
             } catch (\Throwable $e) {
