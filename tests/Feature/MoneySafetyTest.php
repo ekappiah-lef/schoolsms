@@ -56,6 +56,7 @@ class MoneySafetyTest extends TestCase
         Carbon::setTestNow();
         DB::rollBack();
         SchoolConfig::flush();
+        \App\Support\SchoolCalendar::forget();   // term dates set by a test do not carry into the next
         parent::tearDown();
     }
 
