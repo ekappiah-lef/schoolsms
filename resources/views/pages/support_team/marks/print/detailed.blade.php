@@ -57,7 +57,6 @@
             $tpl['attendance'] && $att ? ['Attendance', !empty($att['na']) ? 'N/A' : $att['present'].' out of '.$att['days']] : null,
             ['Academic year', str_replace('-', ' - ', $ex->year).' Academic Year'],
             ['Current term', 'Term '.$ex->term],
-            $nextTerm ? ['Next term', $nextTerm] : null,
             !empty($extra['promoted']) ? ['Promoted To', strtoupper($extra['promoted'])] : null,
             $tpl['summary'] ? ['Overall Score', $num($exr->total)] : null,
             $tpl['summary'] ? ['Average Score', $num($exr->ave)] : null,
@@ -152,7 +151,7 @@
         $written = (array) json_decode((string) ($exr->assessments ?? ''), true);
         $assess = $tpl['assessments'] ?? [];
     @endphp
-    @if(count($remarks) || $fees || count($assess))
+    @if(count($remarks) || $fees || $nextTerm || count($assess))
         <table width="100%" class="td-left" style="border-collapse:collapse; margin-top: 14px;">
             <tr style="{{ $dark }}"><td style="{{ $cell }} font-weight:bold;">General remarks &amp; comments</td></tr>
             @foreach($assess as $a)
@@ -165,6 +164,9 @@
                 <tr><td style="{{ $cell }}">NEXT TERM FEES: <strong>
                     @if($fees['set'])GHS {{ number_format($fees['total'], 2) }} ({{ $fees['label'] }})@else{{ $fees['label'] }} fees not yet set @endif
                 </strong></td></tr>
+            @endif
+            @if($nextTerm)
+                <tr><td style="{{ $cell }}">NEXT TERM RESUMES: <strong>{{ strtoupper($nextTerm) }}</strong></td></tr>
             @endif
         </table>
     @endif
