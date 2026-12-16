@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { Link2, UserRound } from 'lucide-react';
+import { FileText, Link2, UserRound } from 'lucide-react';
+import { submitForm } from '@/lib/http';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { PageHeader } from '@/components/app/page';
 import { useConfirmAction } from '@/components/app/confirm-action';
@@ -11,7 +13,7 @@ import { Segmented } from '@/components/ui/tabs';
 import { FeeTotals, MomoPay, PaystackPrompt, OptionalFeesInvoice, PaymentHistory, SchoolFeesInvoice, TermInvoice } from '@/components/fees/fee-statement';
 
 /** A student's two invoices (school fees with breakdown, additional services) and payments. */
-export default function PaymentsInvoice({ student, year, years, statement, invoice, nextInvoice, parentPhone, momoTest, urls }) {
+export default function PaymentsInvoice({ student, year, years, statement, invoice, nextInvoice, report, parentPhone, momoTest, urls }) {
     const [confirm, confirmDialog] = useConfirmAction();
     const reload = () => router.reload({ only: ['statement', 'invoice', 'nextInvoice'], preserveScroll: true });
     const scope = year || 'all';
@@ -24,6 +26,15 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
         } catch {
             window.prompt('Copy the parent fees link:', urls.link);
         }
+    };
+
+    const [sending, setSending] = useState(false);
+    const sendReport = async () => {
+        setSending(true);
+        const r = await submitForm(urls.sendReport, {});
+        setSending(false);
+        r.ok ? toast.success(r.message) : toast.error(r.message);
+        if (r.ok) router.reload({ only: ['report'], preserveScroll: true });
     };
 
     return (
@@ -44,6 +55,12 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
                 }
                 actions={
                     <>
+                        {report && (
+                            <Button onClick={sendReport} loading={sending}>
+                                <FileText />
+                                {report.sent ? 'Resend report card' : 'Send report card'}
+                            </Button>
+                        )}
                         <Button onClick={copyLink}>
                             <Link2 />
                             Copy parent link
@@ -69,7 +86,7 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
 
             <div className="space-y-6">
                 <TermInvoice invoice={invoice} sendUrl={urls.sendInvoice} />
-                <TermInvoice invoice={nextInvoice} billUrl={urls.billNext} onBilled={reload} />
+                <TermInvoice invoice={nextInvoice} />
                 {urls.paystack ? (
                     <PaystackPrompt url={urls.paystack} maxAmount={payable} defaultPhone={parentPhone} onPaid={reload} />
                 ) : (

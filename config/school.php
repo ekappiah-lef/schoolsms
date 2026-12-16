@@ -32,6 +32,8 @@ return [
         'auto_send_receipts' => 'A receipt is emailed and sent by SMS to the parent as soon as a payment is recorded.',
         'hod_marks_approval' => 'Class teachers submit the marks of their class and the head of department approves them; approved marks are locked and reports wait for approval.',
         'services_no_carry_over' => 'Services are not carried into the next term: next term is billed only for the services staff add for it.',
+        'accountant_exits_students' => 'The accountant can deactivate, reactivate, exit and re-admit students (the three dots on the student profile).',
+        'exited_bill_cancel_director' => 'Cancelling a bill of a student who has exited the school goes to the director for approval (Audit trail); the director cancels it straight away.',
         'heads_approve_own_marks' => 'Heads of department and academic heads may also approve marks they entered themselves (as the subject teacher).',
     ],
 

@@ -473,4 +473,36 @@ class MoneySafetyTest extends TestCase
         $this->assertSame('already', $deliver());
         $this->assertCount(1, $sent);
     }
+
+    public function test_cancelling_an_exited_students_bill_waits_for_the_director()
+    {
+        SchoolConfig::set('features', ['exited_bill_cancel_director']);
+        $pr = $this->unpaid();
+        $this->sr->update(['status' => 'left', 'grad' => 1, 'left_on' => '2026-12-15']);
+
+        $this->as('accountant')->deleteJson(route('payments.cancel_bill', ['school', Qs::hash($pr->id)]), ['reason' => 'Parent asked to leave'])->assertJson(['ok' => true, 'msg' => 'Sent to the director for approval.']);
+        $this->assertNotNull(PaymentRecord::find($pr->id));
+        $this->as('accountant')->deleteJson(route('payments.cancel_bill', ['school', Qs::hash($pr->id)]), ['reason' => 'Parent asked to leave'])->assertJson(['ok' => false]);
+        $req = DB::table('finance_logs')->where('action', 'cancel_request')->max('id');
+        $this->as('accountant')->postJson(route('finance.audit.decide', $req), ['approve' => '1'])->assertJson(['ok' => false]);
+
+        $this->as('super_admin')->postJson(route('finance.audit.decide', $req), ['approve' => '1'])->assertJson(['ok' => true]);
+        $this->assertNull(PaymentRecord::find($pr->id));
+        $this->as('super_admin')->postJson(route('finance.audit.decide', $req), ['approve' => '1'])->assertJson(['ok' => false]);
+
+        // The director cancels straight away; a student still in school is not held up.
+        $pr2 = $this->unpaid();
+        $this->as('super_admin')->deleteJson(route('payments.cancel_bill', ['school', Qs::hash($pr2->id)]), ['reason' => 'Parent asked to leave'])->assertJson(['ok' => true]);
+        $this->assertNull(PaymentRecord::find($pr2->id));
+    }
+
+    public function test_the_accountant_exits_students_only_with_the_switch()
+    {
+        $hash = Qs::hash($this->sr->id);
+        $this->as('accountant')->post(route('students.leave', $hash), ['left_on' => '2026-12-15'])->assertRedirect();
+        $this->assertSame(0, (int) $this->sr->fresh()->grad);
+        SchoolConfig::set('features', ['accountant_exits_students']);
+        $this->as('accountant')->postJson(route('students.leave', $hash), ['left_on' => '2026-12-15'])->assertJson(['ok' => true]);
+        $this->assertSame('left', $this->sr->fresh()->status);
+    }
 }

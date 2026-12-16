@@ -54,6 +54,43 @@ class ReportRelease
         });
     }
 
+    /** This term's exam (not the test exam). */
+    public static function currentExam()
+    {
+        $year = \App\Helpers\Qs::getCurrentSession();
+
+        return DB::table('exams')->where(['year' => $year, 'term' => Fees::termNow($year)])->where('name', '!=', 'TEST EXAM')->orderBy('id')->first();
+    }
+
+    /** For the student's payments page: this term's report, when the student has a result, and when it last went to the parents. */
+    public static function forStudent(int $studentId): ?array
+    {
+        $exam = self::currentExam();
+        if (!$exam || !ExamRecord::where(['exam_id' => $exam->id, 'year' => $exam->year, 'student_id' => $studentId])->exists()) return null;
+        $sent = NotificationLog::where(['student_id' => $studentId, 'kind' => 'report', 'status' => 'sent'])->where('created_at', '>=', $exam->created_at ?: '2000-01-01')->max('created_at');
+
+        return ['exam' => $exam->name, 'sent' => $sent ? (string) $sent : null];
+    }
+
+    /** The accountant sends this term's report card now: fees paid in full and marks approved. Returns [ok, message]. */
+    public static function sendNow(int $studentId): array
+    {
+        $exam = self::currentExam();
+        $exr = $exam ? ExamRecord::where(['exam_id' => $exam->id, 'year' => $exam->year, 'student_id' => $studentId])->orderByDesc('id')->first() : null;
+        if (!$exr) return [false, 'There is no report card for this term yet.'];
+        $sr = StudentRecord::where('user_id', $studentId)->with(['user', 'my_parent'])->first();
+        if (!$sr) return [false, 'Student not found.'];
+        if (MarkApprovals::unapproved($exam->id, $exr->my_class_id, $exr->section_id, $exam->year)) return [false, 'Not sent: the marks of this class are not approved yet.'];
+        $owed = Money::r(Fees::termInvoice($studentId)['total']);
+        if ($owed > 0) return [false, 'Not sent: '.$sr->user->name.' still owes GHS '.Money::fmt($owed).'.'];
+
+        $c = app(MarkController::class);
+        $r = collect((function ($sr, $examId, $year) { return $this->sendReport($sr, $examId, $year); })->call($c, $sr, (int) $exam->id, $exam->year));
+        $sent = $r->where('status', 'sent')->count();
+
+        return $sent ? [true, 'Report card sent to the parent.'] : [false, 'Not sent: '.($r->pluck('error')->filter()->first() ?: 'no parent contact on record.')];
+    }
+
     /** Send the student's released report if everything is in order. Returns why not, or 'sent'. */
     public static function deliver(int $studentId, ?callable $send = null): string
     {

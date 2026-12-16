@@ -198,7 +198,7 @@ Route::group(['middleware' => 'auth'], function () {
             Route::delete('cancel/{kind}/{id}', 'PaymentController@cancelBill')->where('kind', 'school|optional')->name('payments.cancel_bill');
             Route::post('pay_now/{id}', 'PaymentController@pay_now')->name('payments.pay_now');
             Route::post('invoice/{id}/send', 'PaymentController@sendInvoice')->name('payments.send_invoice');
-            Route::post('invoice/{id}/bill-next', 'PaymentController@billNext')->name('payments.bill_next');
+            Route::post('invoice/{id}/send-report', 'PaymentController@sendReport')->name('payments.send_report');
             Route::post('invoice/{id}/momo', '\App\Http\Controllers\MomoController@staffStart')->name('payments.momo');
             Route::post('invoice/{id}/paystack', '\App\Http\Controllers\PaystackController@staffCharge')->name('payments.paystack');
             Route::post('paystack/otp/{reference}', '\App\Http\Controllers\PaystackController@otp')->name('paystack.otp');
@@ -224,6 +224,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('finance/fee-students', 'FinanceDashboardController@feeStudents')->name('finance.fee_students');
         Route::get('finance/audit-trail', 'FinanceAuditController@index')->name('finance.audit');
         Route::post('finance/audit-trail/{log}/restore', 'FinanceAuditController@restore')->name('finance.audit.restore');
+        Route::post('finance/audit-trail/{log}/decide', 'FinanceAuditController@decide')->name('finance.audit.decide');
         Route::get('finance/fee-breakdown', 'FeeBreakdownController@index')->name('finance.fee_breakdown');
         Route::get('finance/sales', 'SalesController@index')->name('finance.sales');
         Route::post('finance/sales/items', 'SalesController@storeItem')->name('finance.sales.items.store');

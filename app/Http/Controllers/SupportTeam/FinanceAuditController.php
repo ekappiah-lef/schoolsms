@@ -10,7 +10,7 @@ use Inertia\Inertia;
 /** Audit trail: reversed (voided) receipts and every change to income / expense entries. Read-only. */
 class FinanceAuditController extends Controller
 {
-    const ACTIONS = ['void_receipt' => 'Payment reversed', 'cancel_bill' => 'Bill cancelled', 'restore_bill' => 'Bill restored', 'update_entry' => 'Entry edited', 'delete_entry' => 'Entry deleted', 'correct_discount' => 'Discount corrected'];
+    const ACTIONS = ['void_receipt' => 'Payment reversed', 'cancel_bill' => 'Bill cancelled', 'restore_bill' => 'Bill restored', 'update_entry' => 'Entry edited', 'delete_entry' => 'Entry deleted', 'correct_discount' => 'Discount corrected', 'cancel_request' => 'Cancellation request'];
 
     public function __construct()
     {
@@ -37,6 +37,7 @@ class FinanceAuditController extends Controller
                     'reason' => $l->reason,
                     'before' => $l->before ? json_decode($l->before, true) : null,
                     'after' => $l->after ? json_decode($l->after, true) : null,
+                    'decide_url' => $l->action === 'cancel_request' && !$l->after && Qs::userIsSuperAdmin() ? route('finance.audit.decide', $l->id) : null,
                     'restore_url' => $l->action === 'cancel_bill' && !$l->after && \App\Support\BillCancel::allowed() ? route('finance.audit.restore', $l->id) : null,
                 ];
             });
@@ -47,6 +48,14 @@ class FinanceAuditController extends Controller
             'totals' => ['cancelled' => \App\Support\Money::r($rows->where('action', 'cancel_bill')->where('after', null)->sum('amount')), 'cancelledCount' => $rows->where('action', 'cancel_bill')->where('after', null)->count(),
                 'reversed' => \App\Support\Money::r($rows->where('action', 'void_receipt')->sum('amount')), 'reversedCount' => $rows->where('action', 'void_receipt')->count()],
         ]);
+    }
+
+    public function decide(\Illuminate\Http\Request $req, $log)
+    {
+        if (!Qs::userIsSuperAdmin()) return Qs::json(__('msg.denied'), false);
+        [$ok, $msg] = \App\Support\BillCancel::decide((int) $log, $req->input('approve') === '1');
+
+        return Qs::json($msg, $ok);
     }
 
     public function restore($log)

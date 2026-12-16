@@ -113,8 +113,36 @@ async function restoreBill(url) {
     if (res.ok) router.reload({ preserveScroll: true });
 }
 
+async function decide(url, approve) {
+    if (approve && !window.confirm('Cancel this bill?')) return;
+    const res = await submitForm(url, { approve: approve ? '1' : '0' });
+    res.ok ? toast.success(res.message) : toast.error(res.message);
+    if (res.ok) router.reload({ preserveScroll: true });
+}
+
 function Details({ r }) {
     const b = r.before ?? {};
+    if (r.action === 'cancel_request') {
+        const done = r.after ?? {};
+        return (
+            <div className="text-xs text-fg-muted">
+                <div className="font-medium text-fg">{b.bill}</div>
+                {done.approved_by && <div>Approved {formatDate(done.at, 'dd/MM/yyyy HH:mm')} · {done.approved_by}</div>}
+                {done.declined_by && <div>Declined {formatDate(done.at, 'dd/MM/yyyy HH:mm')} · {done.declined_by}</div>}
+                {!r.after && !r.decide_url && <div>Waiting for the director</div>}
+                {r.decide_url && (
+                    <div className="mt-2 flex gap-2">
+                        <Button size="sm" variant="primary" onClick={() => decide(r.decide_url, true)}>
+                            Approve
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => decide(r.decide_url, false)}>
+                            Decline
+                        </Button>
+                    </div>
+                )}
+            </div>
+        );
+    }
     if (r.action === 'cancel_bill' || r.action === 'restore_bill') {
         return (
             <div className="text-xs text-fg-muted">

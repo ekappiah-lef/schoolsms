@@ -84,6 +84,9 @@ class HomeController extends Controller
         $d = [
             'session' => $session,
             'calendar' => \App\Support\SchoolCalendar::dashboard(),
+            // The director: bill cancellations waiting for approval (switch exited_bill_cancel_director).
+            'cancelRequests' => Qs::userIsSuperAdmin() && \App\Support\School::has('exited_bill_cancel_director')
+                ? ['count' => \Illuminate\Support\Facades\DB::table('finance_logs')->where('action', 'cancel_request')->whereNull('after')->count(), 'url' => route('finance.audit')] : null,
             'nextBills' => Qs::userIsTeamAdmin() && \App\Support\Permissions::can('finance.fees') ? \App\Support\NextBills::waiting() : null,
             'term' => [
                 'begins' => Qs::getSetting('term_begins'),

@@ -20,6 +20,12 @@ class School
         return in_array($feature, self::features(), true);
     }
 
+    /** Who can deactivate, reactivate, exit and re-admit students: the admins, and the accountant with accountant_exits_students. */
+    public static function canChangeStudentStatus(): bool
+    {
+        return \App\Helpers\Qs::userIsTeamSA() || (self::has('accountant_exits_students') && optional(auth()->user())->user_type === 'accountant');
+    }
+
     /** Schools with accountant_views_students: the accountant can look students up (never edit them). */
     public static function accountantSeesStudents(): bool
     {

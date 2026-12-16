@@ -140,11 +140,13 @@ class PaymentController extends Controller
                 'invoice' => Fees::termInvoice((int) $st_id),
                 // Next term's bill (school fees and services as they will be billed), once its fees are set.
                 'nextInvoice' => Fees::nextTermBill($sr),
+                // This term's report card, for schools that hold it back while fees are owed: the accountant sends it once paid.
+                'report' => \App\Support\School::has('report_after_fees_cleared') ? \App\Support\ReportRelease::forStudent((int) $st_id) : null,
                 'parentPhone' => optional($sr->my_parent)->phone,
                 'momoTest' => config('momo.driver') === 'fake',
                 'urls' => [
                     'sendInvoice' => route('payments.send_invoice', Qs::hash($st_id)),
-                    'billNext' => route('payments.bill_next', Qs::hash($st_id)),
+                    'sendReport' => route('payments.send_report', Qs::hash($st_id)),
                     'momo' => \App\Support\MoMo::configured() ? route('payments.momo', Qs::hash($st_id)) : null,
                     'paystack' => \App\Support\Paystack::configured() ? route('payments.paystack', Qs::hash($st_id)) : null,
                     'all' => route('payments.invoice', Qs::hash($st_id)),
@@ -156,14 +158,12 @@ class PaymentController extends Controller
         }, 'pages.support_team.payments.invoice', $d);
     }
 
-    /** Bill next term's school fees to this student now, so they can be paid before the term starts. */
-    public function billNext($st_id)
+    /** Send this term's report card to the parents (fees paid in full, marks approved). */
+    public function sendReport($st_id)
     {
-        $sr = $this->student->findByUserId($st_id)->first();
-        if (!$sr) return Qs::json(__('msg.srnf'), false);
-        $made = Fees::billNextTerm($sr);
+        [$ok, $msg] = \App\Support\ReportRelease::sendNow((int) $st_id);
 
-        return Qs::json($made ? 'Next term\'s school fees billed.' : 'There is nothing to bill for next term yet.', (bool) $made);
+        return Qs::json($msg, $ok);
     }
 
     /** Email + SMS the current term's invoice (with balance brought forward) to one student's parent. */
@@ -666,6 +666,12 @@ class PaymentController extends Controller
         if (!\App\Support\BillCancel::allowed()) return Qs::json(__('msg.denied'), false);
         $reason = trim((string) $req->input('reason'));
         if (mb_strlen($reason) < 5) return Qs::json('Give a reason for cancelling this bill (at least 5 characters).', false);
+        // A student who has exited: the director approves the cancellation (switch exited_bill_cancel_director).
+        if (\App\Support\BillCancel::needsDirector($kind, (int) $id)) {
+            [$ok, $msg] = \App\Support\BillCancel::request($kind, (int) $id, $reason);
+
+            return Qs::json($msg, $ok);
+        }
         [$ok, $msg, $bill] = $kind === 'school'
             ? \App\Support\BillCancel::school(\App\Models\PaymentRecord::findOrFail($id), $reason)
             : \App\Support\BillCancel::charge(\App\Models\OptionalFeeCharge::findOrFail($id), $reason);

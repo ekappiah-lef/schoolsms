@@ -86,6 +86,55 @@ class BillCancel
         return [true, 'Bill cancelled: '.$bill.'.', $bill.' for '.$student];
     }
 
+    /** The bill of a student who has exited, cancelled by someone other than the director (switch exited_bill_cancel_director). */
+    public static function needsDirector(string $kind, int $id): bool
+    {
+        if (!School::has('exited_bill_cancel_director') || Auth::user()->user_type === 'super_admin') return false;
+        $studentId = $kind === 'school' ? PaymentRecord::where('id', $id)->value('student_id') : OptionalFeeCharge::where('id', $id)->value('student_id');
+
+        return $studentId && StudentRecord::where('user_id', $studentId)->where('status', 'left')->exists();
+    }
+
+    /** Ask the director to cancel a bill. Returns [ok, message]. */
+    public static function request(string $kind, int $id, string $reason): array
+    {
+        $subject = $kind === 'school' ? 'school_bill' : 'service_bill';
+        if (DB::table('finance_logs')->where(['action' => 'cancel_request', 'subject' => $subject, 'subject_id' => $id])->whereNull('after')->exists()) {
+            return [false, 'This bill is already waiting for the director.'];
+        }
+        if ($kind === 'school') {
+            $pr = PaymentRecord::with('payment')->findOrFail($id);
+            if (Money::r($pr->amt_paid) > 0 || DB::table('receipts')->where('pr_id', $pr->id)->exists()) return [false, self::PAID];
+            $bill = optional($pr->payment)->title.(optional($pr->payment)->term ? ' · Term '.$pr->payment->term : '').' · '.$pr->year;
+            [$student, $amount] = [$pr->student_id, max($pr->billAmount() - Money::r($pr->discount), 0)];
+        } else {
+            $c = OptionalFeeCharge::findOrFail($id);
+            if (Money::r($c->amt_paid) > 0 || DB::table('optional_fee_receipts')->where('charge_id', $c->id)->exists()) return [false, self::PAID];
+            $bill = $c->label.($c->group !== 'sales' && $c->term ? ' · Term '.$c->term : '').' · '.$c->year;
+            [$student, $amount] = [$c->student_id, Money::r($c->amount)];
+        }
+        FinanceLog::add('cancel_request', $subject, $id, ['student_id' => $student, 'amount' => $amount, 'reason' => $reason, 'before' => ['bill' => $bill, 'kind' => $kind]]);
+
+        return [true, 'Sent to the director for approval.'];
+    }
+
+    /** The director approves or declines a cancellation request. Returns [ok, message]. */
+    public static function decide(int $logId, bool $approve): array
+    {
+        $log = DB::table('finance_logs')->where(['id' => $logId, 'action' => 'cancel_request'])->whereNull('after')->first();
+        if (!$log) return [false, 'This request was already decided.'];
+        if ($approve) {
+            $kind = $log->subject === 'school_bill' ? 'school' : 'optional';
+            $bill = $kind === 'school' ? PaymentRecord::find($log->subject_id) : OptionalFeeCharge::find($log->subject_id);
+            if (!$bill) return [false, 'This bill is no longer on the account.'];
+            [$ok, $msg] = $kind === 'school' ? self::school($bill, $log->reason) : self::charge($bill, $log->reason);
+            if (!$ok) return [false, $msg];
+        }
+        DB::table('finance_logs')->where('id', $log->id)->update(['after' => json_encode([($approve ? 'approved' : 'declined').'_by' => optional(Auth::user())->name, 'at' => (string) now()]), 'updated_at' => now()]);
+
+        return [true, $approve ? 'Approved: the bill is cancelled.' : 'Declined: the bill stays.'];
+    }
+
     /** Put a cancelled bill back on the student's account. Returns [ok, message]. */
     public static function restore(int $logId): array
     {

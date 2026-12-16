@@ -15,7 +15,9 @@ class StudentStatusController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('teamSA');
+        $this->middleware(function ($request, $next) {
+            return \App\Support\School::canChangeStudentStatus() ? $next($request) : redirect()->route('login');
+        });
     }
 
     protected function record($student): StudentRecord
