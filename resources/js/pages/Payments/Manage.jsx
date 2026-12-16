@@ -17,6 +17,7 @@ import { cn, formatMoney, formatNumber, percent } from "@/lib/utils";
 
 export default function PaymentsManage({
     session,
+    currentTerm,
     classId,
     classes,
     students,
@@ -26,18 +27,31 @@ export default function PaymentsManage({
     const [query, setQuery] = useState("");
     const [status, setStatus] = useState("all");
     const [section, setSection] = useState("");
+    const [term, setTerm] = useState(currentTerm ? String(currentTerm) : "");
 
     // One figure per student, as SmartSapp shows it: school fees and additional services together.
     const all = useMemo(
         () =>
-            students.map((s) => ({
-                ...s,
-                invoiced: s.amount + s.optional.amount,
-                collected: s.paid + s.optional.paid,
-                owed: s.balance + s.optional.balance,
-                billed: s.items > 0 || s.optional.amount > 0,
-            })),
-        [students],
+            students.map((s) => {
+                if (!term) {
+                    return {
+                        ...s,
+                        invoiced: s.amount + s.optional.amount,
+                        collected: s.paid + s.optional.paid,
+                        owed: s.balance + s.optional.balance,
+                        billed: s.items > 0 || s.optional.amount > 0,
+                    };
+                }
+                const t = s.terms?.[term] ?? { amount: 0, paid: 0, items: 0, oAmount: 0, oPaid: 0 };
+                return {
+                    ...s,
+                    invoiced: t.amount + t.oAmount,
+                    collected: t.paid + t.oPaid,
+                    owed: Math.max(t.amount - t.paid, 0) + Math.max(t.oAmount - t.oPaid, 0),
+                    billed: t.items > 0 || t.oAmount > 0,
+                };
+            }),
+        [students, term],
     );
     const sections = useMemo(() => [...new Set(all.map((s) => s.section).filter(Boolean))].sort(), [all]);
 
@@ -104,6 +118,19 @@ export default function PaymentsManage({
                     <span className="pb-2 text-sm text-fg-muted">
                         Loading class…
                     </span>
+                )}
+                {classId && (
+                    <div className="w-40">
+                        <label className="mb-1.5 block text-sm font-medium">Term</label>
+                        <Select
+                            value={term}
+                            onChange={(v) => setTerm(v || "")}
+                            clearable
+                            clearLabel="All terms"
+                            placeholder="All terms"
+                            options={[1, 2, 3].map((t) => ({ value: String(t), label: `Term ${t}` }))}
+                        />
+                    </div>
                 )}
                 {classId && urls.sendInvoices && <SendClassInvoices url={urls.sendInvoices} className={className} count={students.length} />}
                 {urls.sendAll && <SendAllBills url={urls.sendAll} />}

@@ -31,6 +31,12 @@ class SendFeeReminders extends Command
                 $this->line('Fee reminders are off (Settings).');
                 return 0;
             }
+            // A term opened early for fees: no reminders before the term itself starts.
+            $term = \App\Support\SchoolCalendar::current();
+            if ($term && $term->starts_on && $term->starts_on->gt(today())) {
+                $this->line('Next reminders from '.$term->starts_on->toDateString().', when the term starts.');
+                return 0;
+            }
             if ($last && \Carbon\Carbon::parse($last)->addDays($every)->gt(today())) {
                 $this->line("Next reminders on ".\Carbon\Carbon::parse($last)->addDays($every)->toDateString().'.');
                 return 0;

@@ -399,20 +399,33 @@ class PaymentController extends Controller
             $students = [];
             if ($class_id) {
                 // Per-student totals for the current session, in one grouped query.
-                $totals = DB::table('payment_records as pr')
+                // By term too, for the Term filter (a fee or service without a term counts as Term 1).
+                $schoolByTerm = DB::table('payment_records as pr')
                     ->join('payments as p', 'p.id', '=', 'pr.payment_id')
                     ->where('pr.year', $this->year)
                     ->whereIn('pr.student_id', $d['students']->pluck('user_id'))
-                    ->groupBy('pr.student_id')
-                    ->select('pr.student_id', DB::raw('sum(coalesce(pr.amount, p.amount) - pr.discount) as amount'), DB::raw('sum(coalesce(pr.amt_paid,0)) as paid'), DB::raw('count(*) as items'))
-                    ->get()->keyBy('student_id');
-                $optional = OptionalFeeCharge::where('year', $this->year)
+                    ->groupBy('pr.student_id', DB::raw('coalesce(p.term, 1)'))
+                    ->select('pr.student_id', DB::raw('coalesce(p.term, 1) as term'), DB::raw('sum(coalesce(pr.amount, p.amount) - pr.discount) as amount'), DB::raw('sum(coalesce(pr.amt_paid,0)) as paid'), DB::raw('count(*) as items'))
+                    ->get()->groupBy('student_id');
+                $optionalByTerm = OptionalFeeCharge::where('year', $this->year)
                     ->whereIn('student_id', $d['students']->pluck('user_id'))
-                    ->groupBy('student_id')
-                    ->select('student_id', DB::raw('sum(amount) as amount'), DB::raw('sum(amt_paid) as paid'))
-                    ->get()->keyBy('student_id');
+                    ->get(['student_id', 'group', 'term', 'year', 'created_at', 'amount', 'amt_paid'])
+                    ->groupBy('student_id');
+                $sum = function ($rows, $k) { return Money::r(collect($rows)->sum($k)); };
+                $totals = $schoolByTerm->map(function ($g) use ($sum) { return (object) ['amount' => $sum($g, 'amount'), 'paid' => $sum($g, 'paid'), 'items' => $sum($g, 'items')]; });
+                $optional = $optionalByTerm->map(function ($g) use ($sum) { return (object) ['amount' => $sum($g, 'amount'), 'paid' => $sum($g, 'amt_paid')]; });
 
-                $students = $d['students']->map(function ($s) use ($totals, $optional) {
+                $students = $d['students']->map(function ($s) use ($totals, $optional, $schoolByTerm, $optionalByTerm) {
+                    $terms = [];
+                    foreach ($schoolByTerm[$s->user_id] ?? [] as $r) {
+                        $terms[(int) $r->term] = ['amount' => Money::r($r->amount), 'paid' => Money::r($r->paid), 'items' => (int) $r->items, 'oAmount' => 0.0, 'oPaid' => 0.0];
+                    }
+                    foreach ($optionalByTerm[$s->user_id] ?? [] as $c) {
+                        $t = Fees::chargeTerm($c);
+                        $terms[$t] = $terms[$t] ?? ['amount' => 0.0, 'paid' => 0.0, 'items' => 0, 'oAmount' => 0.0, 'oPaid' => 0.0];
+                        $terms[$t]['oAmount'] = Money::r($terms[$t]['oAmount'] + $c->amount);
+                        $terms[$t]['oPaid'] = Money::r($terms[$t]['oPaid'] + $c->amt_paid);
+                    }
                     $t = $totals[$s->user_id] ?? null;
                     $amount = $t ? \App\Support\Money::r($t->amount) : 0;
                     $paid = $t ? Money::r($t->paid) : 0;
@@ -430,6 +443,7 @@ class PaymentController extends Controller
                         'paid' => $paid,
                         'balance' => max($amount - $paid, 0),
                         'items' => $t ? (int) $t->items : 0,
+                        'terms' => (object) $terms,
                         'optional' => ['amount' => $oAmount, 'paid' => $oPaid, 'balance' => max($oAmount - $oPaid, 0)],
                         'invoice_url' => route('payments.invoice', [Qs::hash($s->user_id), $this->year]),
                         'all_url' => route('payments.invoice', Qs::hash($s->user_id)),
@@ -439,6 +453,7 @@ class PaymentController extends Controller
 
             return [
                 'session' => $this->year,
+                'currentTerm' => Fees::termNow($this->year),
                 'classId' => $class_id ? (int) $class_id : null,
                 'classes' => ClassOrder::sort($this->my_class->all())->map(function ($c) {
                     return ['id' => $c->id, 'name' => $c->name];

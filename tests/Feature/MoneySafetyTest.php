@@ -583,5 +583,16 @@ class MoneySafetyTest extends TestCase
         foreach (PaymentRecord::where('student_id', $sr->user_id)->get() as $pr) if ($pr->id !== $t2->id) $pr->update(['amt_paid' => $pr->billAmount() - $pr->discount, 'balance' => 0, 'paid' => 1]);
         $this->assertGreaterThan(0, Fees::termInvoice($sr->user_id)['total']);
         $this->assertSame(0.0, Fees::owedForReport($sr->user_id, $exam));
+
+        // No fee reminders before the term itself starts, then they carry on as set.
+        DB::table('settings')->updateOrInsert(['type' => 'fee_reminders'], ['description' => '7']);
+        DB::table('settings')->updateOrInsert(['type' => 'fee_reminders_last'], ['description' => "$start-12-01"]);
+        $n = DB::table('notification_logs')->where('kind', 'reminder')->count();
+        $this->artisan('fees:remind')->assertExitCode(0);
+        $this->assertSame($n, DB::table('notification_logs')->where('kind', 'reminder')->count());
+        Carbon::setTestNow(($start + 1).'-01-12 09:00');
+        \App\Support\SchoolCalendar::forget();
+        $this->artisan('fees:remind')->assertExitCode(0);
+        $this->assertSame(($start + 1).'-01-12', DB::table('settings')->where('type', 'fee_reminders_last')->value('description'));
     }
 }
