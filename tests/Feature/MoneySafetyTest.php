@@ -602,4 +602,15 @@ class MoneySafetyTest extends TestCase
         $this->artisan('fees:remind')->assertExitCode(0);
         $this->assertSame(($start + 1).'-01-12', DB::table('settings')->where('type', 'fee_reminders_last')->value('description'));
     }
+
+    public function test_choosing_a_class_never_bills_a_student_marked_not_billed()
+    {
+        $this->sr->update(['not_billed' => 1]);
+        PaymentRecord::where('student_id', $this->sr->user_id)->delete();
+        $this->as('accountant')->post(route('payments.select_class'), ['my_class_id' => $this->sr->my_class_id])->assertRedirect();
+        $this->assertSame(0, PaymentRecord::where('student_id', $this->sr->user_id)->count());
+        $this->sr->update(['not_billed' => 0]);
+        $this->as('accountant')->post(route('payments.select_class'), ['my_class_id' => $this->sr->my_class_id])->assertRedirect();
+        $this->assertGreaterThan(0, PaymentRecord::where('student_id', $this->sr->user_id)->count());
+    }
 }

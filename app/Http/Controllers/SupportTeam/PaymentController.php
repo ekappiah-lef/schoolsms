@@ -540,7 +540,8 @@ class PaymentController extends Controller
                 foreach($students as $st){
                     // New-student / continuing-student fees only go to that group.
                     // Later terms are billed when they start.
-                    if (!Fees::appliesTo($p, $st, $this->year) || !Fees::isDue($p, $this->year)) {
+                    // A student marked "not billed" (e.g. the owner's children) is never billed.
+                    if ($st->not_billed || !Fees::appliesTo($p, $st, $this->year) || !Fees::isDue($p, $this->year)) {
                         continue;
                     }
                     $pr['student_id'] = $st->user_id;
