@@ -535,25 +535,10 @@ class PaymentController extends Controller
         $payments = $pay2->count() ? $pay1->merge($pay2) : $pay1;
         $students = $this->student->getRecord($wh)->get();
 
-        if($payments->count() && $students->count()){
-            foreach($payments as $p){
-                foreach($students as $st){
-                    // New-student / continuing-student fees only go to that group.
-                    // Later terms are billed when they start.
-                    // A student marked "not billed" (e.g. the owner's children) is never billed.
-                    if ($st->not_billed || !Fees::appliesTo($p, $st, $this->year) || !Fees::isDue($p, $this->year)) {
-                        continue;
-                    }
-                    $pr['student_id'] = $st->user_id;
-                    $pr['payment_id'] = $p->id;
-                    $pr['year'] = $this->year;
-                    $rec = $this->pay->createRecord($pr);
-                    $rec->ref_no ?: $rec->update(['ref_no' => mt_rand(100000, 99999999)]);
-
-                }
-            }
+        // The same rules as the nightly billing: never a student marked "not billed", never a past term already billed.
+        if ($payments->count() && $students->count()) {
             foreach ($students as $st) {
-                Fees::applyDiscount($st, $this->year);
+                Fees::billSchoolFees($st, $this->year);
             }
         }
 

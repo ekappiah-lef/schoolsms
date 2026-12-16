@@ -153,8 +153,13 @@ class Fees
     {
         if ($sr->not_billed) return;   // never billed (e.g. the owner's children)
         $created = [];
+        // A term already behind the student and billed to them is closed: moving class does not bill the new class's fees for it.
+        $now = self::termNow($year);
+        $billedTerms = PaymentRecord::where(['student_id' => $sr->user_id, 'year' => $year])->with('payment')->get()
+            ->map(function ($pr) { return (int) optional($pr->payment)->term; })->filter()->unique()->all();
         foreach (self::paymentsFor($sr, $year) as $p) {
             if (!self::isDue($p, $year)) continue;
+            if ($p->term && (int) $p->term < $now && in_array((int) $p->term, $billedTerms, true)) continue;
             $rec = PaymentRecord::firstOrCreate(['student_id' => $sr->user_id, 'payment_id' => $p->id, 'year' => $year]);
             $rec->ref_no ?: $rec->update(['ref_no' => mt_rand(100000, 99999999)]);
             if ($rec->wasRecentlyCreated) $created[] = $rec->id;

@@ -613,4 +613,24 @@ class MoneySafetyTest extends TestCase
         $this->as('accountant')->post(route('payments.select_class'), ['my_class_id' => $this->sr->my_class_id])->assertRedirect();
         $this->assertGreaterThan(0, PaymentRecord::where('student_id', $this->sr->user_id)->count());
     }
+
+    public function test_moving_class_does_not_bill_a_past_term_already_billed()
+    {
+        $year = $this->t1->year;
+        $start = (int) substr($year, 0, 4);
+        DB::table('school_terms')->updateOrInsert(['year' => $year, 'term' => 2], ['starts_on' => "$start-12-01", 'ends_on' => ($start + 1).'-03-24']);
+        Carbon::setTestNow("$start-12-16 10:00");
+        \App\Support\SchoolCalendar::forget();
+        $this->assertSame(2, Fees::termNow($year));
+        $other = \App\Models\MyClass::where('id', '!=', $this->sr->my_class_id)->first();
+        Payment::create(['title' => 'Other class T1', 'amount' => 900, 'my_class_id' => $other->id, 'year' => $year, 'term' => 1, 'student_category' => 'all', 'ref_no' => 'OC1']);
+        Payment::create(['title' => 'Other class T2', 'amount' => 950, 'my_class_id' => $other->id, 'year' => $year, 'term' => 2, 'student_category' => 'all', 'ref_no' => 'OC2']);
+        Fees::billSchoolFees($this->sr->fresh(), $year);
+        $t1Before = PaymentRecord::where('student_id', $this->sr->user_id)->whereHas('payment', function ($q) { $q->where('term', 1); })->count();
+        $this->assertGreaterThan(0, $t1Before);
+        $this->sr->update(['my_class_id' => $other->id]);
+        $this->as('accountant')->post(route('payments.select_class'), ['my_class_id' => $other->id])->assertRedirect();
+        $this->assertSame($t1Before, PaymentRecord::where('student_id', $this->sr->user_id)->whereHas('payment', function ($q) { $q->where('term', 1); })->count());
+        $this->assertTrue(PaymentRecord::where('student_id', $this->sr->user_id)->whereHas('payment', function ($q) { $q->where('title', 'Other class T2'); })->exists());
+    }
 }
