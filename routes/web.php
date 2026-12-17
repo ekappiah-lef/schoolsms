@@ -23,6 +23,8 @@ Route::get('/terms-of-use', 'HomeController@terms_of_use')->name('terms_of_use')
 
 /* Fees statement linked from admission email/SMS: no login, signed + expiring URL */
 Route::get('fees/statement/{student}', 'FeeStatementController@show')->name('fees.statement')->middleware('signed');
+/* Report card linked from the parent's SMS: no login, signed + expiring URL */
+Route::get('report/{student}/{exam}', 'ReportLinkController@show')->name('reports.link')->middleware(['signed', 'throttle:30,1']);
 
 /* MTN MoMo: parent pays from the statement (signed), status polling (by unguessable reference), MTN callback */
 Route::post('pay/momo/{student}', 'MomoController@start')->name('momo.pay')->middleware(['signed', 'throttle:10,1']);

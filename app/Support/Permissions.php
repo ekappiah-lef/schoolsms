@@ -82,7 +82,7 @@ class Permissions
     /** Pages everyone signed in keeps (or that are not for staff at all): no permission. */
     const ALWAYS = ['dashboard', 'home', 'login', 'logout', 'register', 'password.request', 'password.reset', 'password.email', 'password.update', 'my_account', 'my_account.update',
         'my_account.change_pass', 'get_class_sections', 'get_class_subjects', 'get_lga', 'ui.mode', 'session.ping', 'healthz', 'privacy_policy', 'terms_of_use', 'teachers.index',
-        'my_children', 'my_children.statement', 'my_children.statement_pdf', 'fees.statement', 'momo.pay', 'momo.status', 'momo.callback', 'paystack.pay', 'paystack.callback',
+        'my_children', 'my_children.statement', 'my_children.statement_pdf', 'fees.statement', 'reports.link', 'momo.pay', 'momo.status', 'momo.callback', 'paystack.pay', 'paystack.callback',
         'paystack.status', 'paystack.webhook', 'pins.enter', 'pins.verify'];
 
     /** Sent with POST but only read (open a sheet, preview): allowed with view only. */

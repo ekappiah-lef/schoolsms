@@ -634,4 +634,20 @@ class MoneySafetyTest extends TestCase
         $this->assertSame($t1Before, PaymentRecord::where('student_id', $this->sr->user_id)->whereHas('payment', function ($q) { $q->where('term', 1); })->count());
         $this->assertTrue(PaymentRecord::where('student_id', $this->sr->user_id)->whereHas('payment', function ($q) { $q->where('title', 'Other class T2'); })->exists());
     }
+
+    public function test_a_report_card_link_opens_only_when_fees_are_paid_and_pennies_do_not_count()
+    {
+        $year = $this->t1->year;
+        SchoolConfig::set('features', ['report_after_fees_cleared']);
+        $exam = DB::table('exams')->where(['term' => 1, 'year' => $year])->value('id') ?: DB::table('exams')->insertGetId(['name' => 'Term one', 'term' => 1, 'year' => $year]);
+        DB::table('exam_records')->insert(['exam_id' => $exam, 'student_id' => $this->sr->user_id, 'my_class_id' => $this->sr->my_class_id, 'section_id' => $this->sr->section_id, 'year' => $year]);
+        Fees::billSchoolFees($this->sr->fresh(), $year);
+        $url = \App\Support\Notices::reportUrl($this->sr->user_id, $exam);
+        $this->assertGreaterThan(1, Fees::owedForReport($this->sr->user_id, $exam));
+        $this->get($url)->assertOk()->assertSee('once the fees are paid');
+        foreach (PaymentRecord::where('student_id', $this->sr->user_id)->get() as $pr) $pr->update(['amt_paid' => $pr->billAmount() - $pr->discount - 0.4, 'balance' => 0.4]);
+        $this->assertSame(0.0, Fees::owedForReport($this->sr->user_id, $exam));
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('reports.link', ['student' => $this->sr->user_id, 'exam' => $exam]))->assertStatus(403);   // not signed
+    }
 }

@@ -78,6 +78,31 @@ class Notices
         return URL::temporarySignedRoute('fees.statement', now()->addDays(90), ['student' => $studentUserId]);
     }
 
+    /** Signed link to a child's report card (no login), valid for 90 days. */
+    public static function reportUrl(int $studentUserId, int $examId): string
+    {
+        return URL::temporarySignedRoute('reports.link', now()->addDays(90), ['student' => $studentUserId, 'exam' => $examId]);
+    }
+
+    /** The report card by SMS: a link to open it. $phones: send only to these (a sample); otherwise the parents. */
+    public static function sendReportLink(StudentRecord $sr, int $examId, string $examLabel, ?array $phones = null): array
+    {
+        $sr->loadMissing(['user', 'my_parent']);
+        $school = Qs::getSystemName();
+        $body = "{$school}: {$sr->user->name}'s {$examLabel} report card is ready. View it here: ".self::reportUrl($sr->user_id, $examId);
+        $results = [];
+        foreach (array_unique($phones ?? self::recipients($sr)['phones']) as $phone) {
+            $error = self::sms($phone, $body);
+            if ($phones === null) {
+                NotificationLog::create(['student_id' => $sr->user_id, 'channel' => 'sms', 'kind' => 'report', 'recipient' => $phone, 'status' => $error ? 'failed' : 'sent', 'error' => $error ? mb_substr($error, 0, 1000) : null]);
+            }
+            $results[] = ['channel' => 'sms', 'recipient' => $phone, 'status' => $error ? 'failed' : 'sent', 'error' => $error];
+        }
+        if (!$results) $results[] = ['channel' => 'sms', 'recipient' => '(none)', 'status' => 'failed', 'error' => 'No parent phone number on record.'];
+
+        return $results;
+    }
+
     /** Parent/guardian emails and phone numbers, de-duplicated. */
     public static function recipients(StudentRecord $sr): array
     {

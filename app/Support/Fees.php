@@ -128,7 +128,7 @@ class Fees
     public static function owedForReport(int $studentId, ?int $examId = null): float
     {
         $exam = $examId ? DB::table('exams')->find($examId) : null;
-        if (!$exam || !$exam->term) return max(Money::r(self::termInvoice($studentId)['total']), 0.0);
+        if (!$exam || !$exam->term) { $all = Money::r(self::termInvoice($studentId)['total']); return $all < 1 ? 0.0 : $all; }
         $upTo = $exam->year.':'.(int) $exam->term;
         $owed = 0.0;
         foreach (PaymentRecord::where('student_id', $studentId)->with('payment')->get() as $pr) {
@@ -140,7 +140,8 @@ class Fees
             $owed += Money::r($c->amount) - Money::r($c->amt_paid);
         }
 
-        return max(Money::r($owed), 0.0);
+        // Less than GHS 1 left (pennies from rounding) does not hold a report back.
+        return Money::r($owed) < 1 ? 0.0 : Money::r($owed);
     }
 
     public static function chargeTerm(OptionalFeeCharge $c): int
