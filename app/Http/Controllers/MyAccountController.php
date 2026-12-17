@@ -53,6 +53,7 @@ class MyAccountController extends Controller
             $photo = $req->file('photo');
             $f = Qs::getFileMetaData($photo);
             $f['name'] = 'photo.' . $f['ext'];
+            \App\Support\Photo::upright($photo->getRealPath());
             $f['path'] = $photo->storeAs(Qs::getUploadPath($user_type).$code, $f['name']);
             $d['photo'] = asset('storage/' . $f['path']);
         }

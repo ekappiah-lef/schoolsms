@@ -144,6 +144,7 @@ class StudentRecordController extends Controller
             $photo = $req->file('photo');
             $f = Qs::getFileMetaData($photo);
             $f['name'] = 'photo.' . $f['ext'];
+            \App\Support\Photo::upright($photo->getRealPath());
             $f['path'] = $photo->storeAs(Qs::getUploadPath('student').$data['code'], $f['name']);
             $data['photo'] = asset('storage/' . $f['path']);
         }
@@ -399,6 +400,7 @@ class StudentRecordController extends Controller
             $photo = $req->file('photo');
             $f = Qs::getFileMetaData($photo);
             $f['name'] = 'photo.' . $f['ext'];
+            \App\Support\Photo::upright($photo->getRealPath());
             $f['path'] = $photo->storeAs(Qs::getUploadPath('student').$sr->user->code, $f['name']);
             $d['photo'] = asset('storage/' . $f['path']);
         }
