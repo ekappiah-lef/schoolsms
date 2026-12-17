@@ -1,7 +1,8 @@
 import { useState, Fragment } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { ChevronDown, Mail, Printer, Save } from 'lucide-react';
+import { ChevronDown, Mail, MessageSquare, Printer, Save } from 'lucide-react';
+import { Modal } from '@/components/ui/dialog';
 import { withAppLayout } from '@/layouts/AppLayout';
 import { Field, ModuleHeader, NativeSelect, fieldInput } from '@/components/app/module';
 import { EmptyState, Panel } from '@/components/app/page';
@@ -51,7 +52,7 @@ export default function MarkSheet({ student, year, years, exams, skills, canComm
                 </div>
 
                 {exams.length ? (
-                    exams.map((ex) => <ExamCard key={ex.id} ex={ex} skills={skills} scoreColumns={scoreColumns} canComment={canComment} canHeadComment={canHeadComment} extraFields={extraFields} assessmentNames={assessmentNames} choices={choices} />)
+                    exams.map((ex) => <ExamCard key={ex.id} ex={ex} skills={skills} scoreColumns={scoreColumns} canComment={canComment} canHeadComment={canHeadComment} extraFields={extraFields} assessmentNames={assessmentNames} choices={choices} student={student} />)
                 ) : (
                     <EmptyState title="No results for this year" />
                 )}
@@ -62,7 +63,7 @@ export default function MarkSheet({ student, year, years, exams, skills, canComm
 
 MarkSheet.layout = withAppLayout;
 
-function ExamCard({ ex, skills, scoreColumns, canComment, canHeadComment, extraFields, assessmentNames, choices }) {
+function ExamCard({ ex, skills, scoreColumns, canComment, canHeadComment, extraFields, assessmentNames, choices, student }) {
     // Staff see the comment boxes straight away; parents and students open them if they want.
     const [open, setOpen] = useState(!!canComment);
     const hasSkills = skills.af.length > 0 || skills.ps.length > 0;
@@ -73,6 +74,7 @@ function ExamCard({ ex, skills, scoreColumns, canComment, canHeadComment, extraF
             actions={
                 <div className="flex gap-2">
                     {ex.urls.email && <EmailReport url={ex.urls.email} />}
+                    {ex.urls.sms && <SmsReport url={ex.urls.sms} phones={student.phones ?? []} name={student.name} />}
                     <Button size="sm" asChild>
                         <a href={ex.urls.print} target="_blank" rel="noreferrer">
                             <Printer />
@@ -247,6 +249,46 @@ function SkillGroup({ title, names, initial, url, field }) {
 }
 
 /** Email this report sheet (PDF) to the parents. */
+function SmsReport({ url, phones, name }) {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [numbers, setNumbers] = useState(phones.join(', '));
+    const send = async () => {
+        setBusy(true);
+        const r = await submitForm(url, { phones: numbers });
+        setBusy(false);
+        r.ok ? toast.success(r.message) : toast.error(r.message);
+        if (r.ok) setOpen(false);
+    };
+    return (
+        <>
+            <Button size="sm" onClick={() => { setNumbers(phones.join(', ')); setOpen(true); }}>
+                <MessageSquare />
+                SMS to parent
+            </Button>
+            <Modal
+                open={open}
+                onOpenChange={(o) => !busy && setOpen(o)}
+                title={`SMS report · ${name}`}
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+                            Cancel
+                        </Button>
+                        <Button variant="primary" onClick={send} loading={busy}>
+                            Send
+                        </Button>
+                    </>
+                }
+            >
+                <Field label="Phone numbers">
+                    <input className={fieldInput} value={numbers} onChange={(e) => setNumbers(e.target.value)} inputMode="tel" autoFocus />
+                </Field>
+            </Modal>
+        </>
+    );
+}
+
 function EmailReport({ url }) {
     const [busy, setBusy] = useState(false);
     const send = async () => {

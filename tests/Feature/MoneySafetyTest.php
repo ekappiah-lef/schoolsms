@@ -650,4 +650,22 @@ class MoneySafetyTest extends TestCase
         $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('reports.link', ['student' => $this->sr->user_id, 'exam' => $exam]))->assertStatus(403);   // not signed
     }
+
+    public function test_report_by_sms_goes_to_the_number_typed_only_when_fees_are_paid()
+    {
+        $year = $this->t1->year;
+        config(['sms.driver' => 'log', 'sms.allowlist' => '']);
+        SchoolConfig::set('features', ['report_after_fees_cleared']);
+        $exam = DB::table('exams')->where(['term' => 1, 'year' => $year])->value('id') ?: DB::table('exams')->insertGetId(['name' => 'Term one', 'term' => 1, 'year' => $year]);
+        DB::table('exam_records')->insert(['exam_id' => $exam, 'student_id' => $this->sr->user_id, 'my_class_id' => $this->sr->my_class_id, 'section_id' => $this->sr->section_id, 'year' => $year]);
+        Fees::billSchoolFees($this->sr->fresh(), $year);
+        $url = route('marks.sms_report', [Qs::hash($this->sr->user_id), $exam, $year]);
+
+        $this->as('super_admin')->postJson($url, ['phones' => '0531112222'])->assertJson(['ok' => false]);   // owes
+        foreach (PaymentRecord::where('student_id', $this->sr->user_id)->get() as $pr) $pr->update(['amt_paid' => $pr->billAmount() - $pr->discount, 'balance' => 0]);
+        $this->as('super_admin')->postJson($url, ['phones' => ''])->assertJson(['ok' => false]);
+        // Paid: it goes to the number typed, once (no SMS provider in tests, so it is logged as not delivered).
+        $this->as('super_admin')->postJson($url, ['phones' => '0531112222, 0531112222'])->assertJsonFragment(['msg' => 'SMS not sent: SMS provider not configured (SMS_DRIVER=log). Message written to the log only.']);
+        $this->assertSame(1, DB::table('notification_logs')->where(['student_id' => $this->sr->user_id, 'kind' => 'report', 'channel' => 'sms', 'recipient' => '233531112222'])->count());
+    }
 }

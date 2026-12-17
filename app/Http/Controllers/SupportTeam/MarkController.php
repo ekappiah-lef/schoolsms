@@ -175,6 +175,7 @@ class MarkController extends Controller
                     'urls' => [
                         'print' => route('marks.print', [$hash, $ex->id, $year]),
                         'email' => Qs::userIsTeamSAT() ? route('marks.email_report', [$hash, $ex->id, $year]) : null,
+                        'sms' => Qs::userIsTeamSAT() ? route('marks.sms_report', [$hash, $ex->id, $year]) : null,
                         'comment' => route('marks.comment_update', $exr->id),
                         'af' => route('marks.skills_update', ['AF', $exr->id]),
                         'ps' => route('marks.skills_update', ['PS', $exr->id]),
@@ -188,6 +189,8 @@ class MarkController extends Controller
                 'name' => $sr->user->name, 'photo' => $sr->user->photo, 'adm_no' => $sr->adm_no,
                 'class' => trim(optional($d['my_class'])->name.' '.optional($sr->section)->name),
                 'profile' => Qs::userIsTeamSAT() || Qs::userIsMyChild($student_id, Auth::id()) ? route('students.show', Qs::hash($sr->id)) : null,
+                // Parents' numbers, for sending the report link by SMS.
+                'phones' => Qs::userIsTeamSAT() ? collect(\App\Support\Notices::recipients($sr)['phones'])->map(function ($p) { return strpos($p, '233') === 0 ? '0'.substr($p, 3) : $p; })->values() : [],
             ],
             'year' => $year,
             'years' => $this->exam->getExamYears($student_id)->pluck('year')->sort()->reverse()->values()->map(function ($y) use ($hash) {
@@ -283,6 +286,37 @@ class MarkController extends Controller
     }
 
     /** Email a student's report sheet (PDF) for one exam to the parents, with an SMS heads-up. */
+    /** Text the parents (or the numbers typed in) a link to a student's report card for one exam. Same rules as email. */
+    public function sms_report($student_id, $exam_id, $year)
+    {
+        $sr = $this->student->getRecord(['user_id' => $student_id])->first();
+        if (!$sr || (TeacherScope::applies() && !in_array((int) $sr->section_id, TeacherScope::ownSectionIds(), true))) {
+            return Qs::json('You can only send reports for students in your own class.', false);
+        }
+        if (!$this->exam->getRecord(['student_id' => $student_id, 'exam_id' => $exam_id, 'year' => $year])->first()) {
+            return Qs::json('There is no result for this exam yet.', false);
+        }
+        $exr = $this->exam->latestRecord($student_id, $exam_id, $year);
+        if (\App\Support\MarkApprovals::unapproved($exam_id, $exr->my_class_id, $exr->section_id, $year)) {
+            return Qs::json('Not sent: the HOD has not approved the marks of this class yet.', false);
+        }
+        if ($owed = $this->owedBeforeReport((int) $student_id, (int) $exam_id)) {
+            return Qs::json('Not sent: '.$sr->user->name.' still owes GHS '.\App\Support\Money::fmt($owed).'. The report can be sent once fees are paid; the bill can be sent now.', false);
+        }
+        $phones = collect(preg_split('/[,;\s]+/', (string) request('phones')))->map(function ($p) { return \App\Support\Notices::normalisePhone($p); })->filter()->unique()->values()->all();
+        if (!$phones) {
+            return Qs::json('Enter a phone number.', false);
+        }
+        $r = collect(\App\Support\Notices::sendReportLink($sr, (int) $exam_id, '', $phones));
+        foreach ($r as $x) {
+            \App\Models\NotificationLog::create(['student_id' => $sr->user_id, 'channel' => 'sms', 'kind' => 'report', 'recipient' => $x['recipient'], 'status' => $x['status'], 'error' => $x['error'] ? mb_substr($x['error'], 0, 1000) : null]);
+        }
+        $sent = $r->where('status', 'sent')->count();
+        $failed = $r->where('status', 'failed');
+
+        return Qs::json($sent ? 'Report link sent by SMS to '.$sent.' number'.($sent === 1 ? '' : 's').'.'.($failed->count() ? ' Not sent to '.$failed->pluck('recipient')->implode(', ').'.' : '') : 'SMS not sent: '.rtrim($failed->pluck('error')->filter()->first() ?: 'unknown error', '.').'.', (bool) $sent);
+    }
+
     public function email_report($student_id, $exam_id, $year)
     {
         $sr = $this->student->getRecord(['user_id' => $student_id])->first();

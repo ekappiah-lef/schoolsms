@@ -318,6 +318,7 @@ Route::group(['middleware' => 'auth'], function () {
             Route::get('show/{id}/{year}', 'MarkController@show')->name('marks.show');
             Route::get('print/{id}/{exam_id}/{year}', 'MarkController@print_view')->name('marks.print');
             Route::post('email/{id}/{exam_id}/{year}', 'MarkController@email_report')->name('marks.email_report')->middleware('teamSAT');
+            Route::post('sms/{id}/{exam_id}/{year}', 'MarkController@sms_report')->name('marks.sms_report')->middleware('teamSAT');
             Route::post('email-class/{exam}/{class}/{sec_id}', 'MarkController@email_class_reports')->name('marks.email_class_reports')->middleware('teamSAT');
 
         });

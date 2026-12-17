@@ -30,7 +30,7 @@ class Permissions
             'exams.tabulation' => ['Tabulation sheet and report remarks', ['marks.tabulation', 'marks.tabulation_select', 'marks.print_tabulation', 'marks.remarks.form', 'marks.remarks.save', 'marks.email_class_reports']],
             'exams.marks' => ['Marks entry', ['marks.index', 'marks.selector', 'marks.manage', 'marks.update', 'marks.history', 'marks.register']],
             'exams.approval' => ['Marks approval', ['marks.approvals', 'marks.approval']],
-            'exams.results' => ['Results by class and report cards', ['marks.bulk', 'marks.bulk_select', 'marks.show', 'marks.print', 'marks.year_selector', 'marks.year_select', 'marks.comment_update', 'marks.skills_update', 'marks.email_report']],
+            'exams.results' => ['Results by class and report cards', ['marks.bulk', 'marks.bulk_select', 'marks.show', 'marks.print', 'marks.year_selector', 'marks.year_select', 'marks.comment_update', 'marks.skills_update', 'marks.email_report', 'marks.sms_report']],
             'exams.design' => ['Report card design', ['reports.design', 'reports.design.preview', 'reports.design.save']],
             'exams.pins' => ['Result pins', ['pins.index', 'pins.create', 'pins.store', 'pins.destroy']],
         ]],
