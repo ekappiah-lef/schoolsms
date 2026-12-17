@@ -84,12 +84,21 @@ class Notices
         return URL::temporarySignedRoute('reports.link', now()->addDays(90), ['student' => $studentUserId, 'exam' => $examId]);
     }
 
+    /** The report card SMS: "Hello Ama, here is Kofi Mensah's report. Click the link to view: …" */
+    public static function reportLinkText(StudentRecord $sr, int $examId): string
+    {
+        $sr->loadMissing(['user', 'my_parent']);
+        $first = trim((string) strtok((string) optional($sr->my_parent)->name, ' '));
+        $first = $first !== '' ? mb_convert_case(mb_strtolower($first), MB_CASE_TITLE) : 'Parent';
+
+        return "Hello {$first},\nHere is {$sr->user->name}'s report.\nClick the link to view: ".self::reportUrl($sr->user_id, $examId);
+    }
+
     /** The report card by SMS: a link to open it. $phones: send only to these (a sample); otherwise the parents. */
     public static function sendReportLink(StudentRecord $sr, int $examId, string $examLabel, ?array $phones = null): array
     {
         $sr->loadMissing(['user', 'my_parent']);
-        $school = Qs::getSystemName();
-        $body = "{$school}: {$sr->user->name}'s {$examLabel} report card is ready. View it here: ".self::reportUrl($sr->user_id, $examId);
+        $body = self::reportLinkText($sr, $examId);
         $results = [];
         foreach (array_unique($phones ?? self::recipients($sr)['phones']) as $phone) {
             $error = self::sms($phone, $body);
