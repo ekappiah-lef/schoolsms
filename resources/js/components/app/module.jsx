@@ -62,8 +62,8 @@ export function ModuleTabs({ value, onChange, createLabel, createText, listLabel
                 type="button"
                 onClick={() => onChange(key)}
                 className={cn(
-                    'flex items-center gap-1.5 rounded-md px-5 py-1.5 text-sm font-medium transition-all duration-150 [&_svg]:size-[18px]',
-                    active ? 'bg-surface font-semibold text-primary-hover shadow-sm' : 'text-fg-muted hover:bg-surface/60 hover:text-fg',
+                    'flex items-center gap-1.5 rounded-lg border px-5 py-1.5 text-sm font-medium transition-all duration-150 [&_svg]:size-[18px]',
+                    active ? 'border-primary bg-primary font-semibold text-white shadow-card' : 'border-border-strong bg-surface text-fg shadow-sm hover:border-primary hover:text-primary',
                 )}
             >
                 {icon}
@@ -73,14 +73,14 @@ export function ModuleTabs({ value, onChange, createLabel, createText, listLabel
         );
     };
     return (
-        <div className="flex w-fit items-center gap-1 rounded-lg bg-muted p-0.5">
+        <div className="flex w-fit items-center gap-2">
             {canCreate && tab('create', <CirclePlus />, editing ? `Edit ${createLabel}` : createText ?? `Create ${createLabel}`)}
             {tab(
                 'list',
                 <Rows3 />,
                 listLabel,
                 count !== undefined && (
-                    <span className={cn('ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold', value === 'list' ? 'bg-primary-soft text-primary-hover' : 'bg-subtle text-fg-muted')}>{count}</span>
+                    <span className={cn('ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold', value === 'list' ? 'bg-white/25 text-white' : 'bg-subtle text-fg-muted')}>{count}</span>
                 ),
             )}
         </div>
