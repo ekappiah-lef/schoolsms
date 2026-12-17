@@ -303,7 +303,7 @@ export default function PaymentsManage({
                                                             <div className="min-w-0">
                                                                 <Link
                                                                     href={
-                                                                        s.invoice_url
+                                                                        `${s.invoice_url}?term=${term || "all"}`
                                                                     }
                                                                     className="block truncate font-medium hover:text-primary"
                                                                 >
@@ -350,7 +350,7 @@ export default function PaymentsManage({
                                                         >
                                                             <Link
                                                                 href={
-                                                                    s.invoice_url
+                                                                    `${s.invoice_url}?term=${term || "all"}`
                                                                 }
                                                             >
                                                                 {s.owed > 0

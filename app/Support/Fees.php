@@ -738,6 +738,8 @@ class Fees
                 'category' => $pr->payment->student_category ?: 'all',
                 'ref_no' => $pr->ref_no,
                 'year' => $pr->year,
+                // A fee without a term counts as Term 1 (as on the class list).
+                'term' => (int) ($pr->payment->term ?: 1),
                 'amount' => $amount,
                 'paid' => $paid,
                 'balance' => max($amount - $paid, 0),
@@ -862,7 +864,7 @@ class Fees
      * services, plus a "balance brought forward" of everything still unpaid from earlier
      * terms and years, and the total now due.
      */
-    public static function termInvoice(int $studentId): array
+    public static function termInvoice(int $studentId, ?int $forTerm = null): array
     {
         $session = Qs::getCurrentSession();
         $records = PaymentRecord::where('student_id', $studentId)->with('payment')->get()->filter(function ($pr) { return $pr->payment; });
@@ -871,6 +873,9 @@ class Fees
         // otherwise the latest term billed this year. Fees without a term count as current.
         [$ty, $tt] = FinancePeriod::termOf(now());
         $term = $session === $ty.'-'.($ty + 1) ? $tt : $thisYear->map(function ($pr) { return (int) $pr->payment->term; })->filter()->max();
+        // An earlier (or later) term of this year, looked at on its own: its bills, and what was unpaid before it.
+        $nowTerm = $term;
+        if ($forTerm) $term = $forTerm;
         $isCurrent = function ($pr) use ($session, $term) {
             return $pr->year === $session && (!$term || !$pr->payment->term || (int) $pr->payment->term === $term);
         };
@@ -938,7 +943,7 @@ class Fees
         }
 
         $total = max(Money::r($currentDue + $forwardDue), 0.0);
-        $early = $term ? EarlyPayment::offer(EarlyPayment::bills($studentId, $session, (int) $term), $type, $session, (int) $term) : null;
+        $early = $term && $term === $nowTerm ? EarlyPayment::offer(EarlyPayment::bills($studentId, $session, (int) $term), $type, $session, (int) $term) : null;
 
         return [
             'table' => $table,

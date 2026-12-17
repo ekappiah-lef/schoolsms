@@ -49,7 +49,7 @@ export function StatusBadge({ t }) {
     if (!t.amount) return <Badge>None</Badge>;
     if (t.balance <= 0) return <Badge tone="success">Paid</Badge>;
     if (t.paid > 0) return <Badge tone="warning">Part paid</Badge>;
-    return <Badge tone="danger">Unpaid</Badge>;
+    return <Badge tone="danger">Not paid</Badge>;
 }
 
 /** Invoice 1: school fees, each with its itemised breakdown. */
