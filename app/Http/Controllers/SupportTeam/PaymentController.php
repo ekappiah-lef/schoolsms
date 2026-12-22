@@ -140,7 +140,7 @@ class PaymentController extends Controller
                 'invoice' => $invoice = Fees::termInvoice((int) $st_id),
                 // The term looked at (the class list's Term filter, else this term); 0 = the whole year.
                 'term' => $term = request('term') === 'all' ? 0 : (in_array((int) request('term'), [1, 2, 3], true) ? (int) request('term') : (int) $invoice['term']),
-                'termInvoice' => $term && $term !== (int) $invoice['term'] ? Fees::termInvoice((int) $st_id, $term) : null,
+                'termInvoice' => $term && $term !== (int) $invoice['term'] ? Fees::invoiceOf((int) $st_id, $term) : null,
                 // Next term's bill (school fees and services as they will be billed), once its fees are set.
                 'nextInvoice' => Fees::nextTermBill($sr),
                 // This term's report card, for schools that hold it back while fees are owed: the accountant sends it once paid.

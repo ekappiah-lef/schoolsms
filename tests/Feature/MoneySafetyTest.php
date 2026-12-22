@@ -669,6 +669,20 @@ class MoneySafetyTest extends TestCase
         $this->assertSame(1, DB::table('notification_logs')->where(['student_id' => $this->sr->user_id, 'kind' => 'report', 'channel' => 'sms', 'recipient' => '233531112222'])->count());
     }
 
+    public function test_a_term_not_started_shows_no_balance_brought_forward()
+    {
+        Fees::billSchoolFees($this->sr->fresh(), $this->t1->year);
+        $id = (int) $this->sr->user_id;
+        $this->assertEquals(1300, Fees::termInvoice($id)['total']);
+        $this->assertNull(Fees::invoiceOf($id, 2));   // Term 2 has not started
+        // Once it has started, what Term 1 left unpaid is brought forward.
+        Carbon::setTestNow((substr($this->t1->year, 0, 4) + 1).'-01-20 09:00:00');
+        \App\Support\SchoolCalendar::forget();
+        $two = Fees::invoiceOf($id, 2);
+        $this->assertEquals(1300, $two['forward']['total']);
+        $this->assertEquals(1300, Fees::invoiceOf($id, 1)['total']);
+    }
+
     public function test_a_one_time_discount_for_this_term_comes_off_the_bill_already_made_once()
     {
         $year = $this->t1->year;

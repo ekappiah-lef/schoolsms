@@ -730,7 +730,7 @@ class StudentRecordController extends Controller
             $props['invoice'] = $invoice = Fees::termInvoice($u->id);
             // Each term of this year on its own, for the Fees tab's Term filter.
             $props['termInvoices'] = (object) collect([1, 2, 3])->mapWithKeys(function ($t) use ($u, $invoice) {
-                return [$t => $t === (int) $invoice['term'] ? $invoice : Fees::termInvoice($u->id, $t)];
+                return [$t => $t === (int) $invoice['term'] ? $invoice : Fees::invoiceOf($u->id, $t)];
             })->all();
         }
 

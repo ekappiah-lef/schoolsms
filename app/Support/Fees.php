@@ -183,6 +183,14 @@ class Fees
         }
     }
 
+    /** One term of this year looked at on its own; null for a term with nothing on it (e.g. not started). */
+    public static function invoiceOf(int $studentId, int $term): ?array
+    {
+        $invoice = self::termInvoice($studentId, $term);
+
+        return count($invoice['table']) ? $invoice : null;
+    }
+
     /** The one-time discount this term's school fees were given, if any. */
     public static function onceGiven(int $studentId, string $year): ?PaymentRecord
     {
@@ -977,6 +985,9 @@ class Fees
             $l = $line($name.' · Term '.self::chargeTerm($c).' · '.str_replace('-', ' – ', $c->year), $c->amount, $c->amt_paid);
             if ($l['balance'] > 0) $forward->push($l);
         }
+
+        // A term that has not started carries nothing forward yet: what is owed still belongs to this term.
+        if ($term && $nowTerm && $term > $nowTerm) $forward = collect();
 
         $sum = function ($rows, $k) { return Money::r(collect($rows)->sum($k)); };
         $currentDue = $sum($current, 'balance');
