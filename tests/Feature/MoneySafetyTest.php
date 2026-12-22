@@ -686,6 +686,8 @@ class MoneySafetyTest extends TestCase
         $save('current', $five->id)->assertJson(['ok' => true, 'msg' => 'Saved. 50.00 taken off Term 1 school fees.']);
         $this->assertEquals([50, 1250], $figures());
         $this->assertNull($this->sr->fresh()->next_discount_id);
+        $bill1 = Fees::termInvoice($this->sr->user_id);
+        $this->assertEquals(['Early safety', 50, 1250], [$bill1['itemised'], $bill1['once'], $bill1['total']]);
         $save('current', $five->id)->assertJson(['ok' => true, 'msg' => 'Saved.']);
         $this->assertEquals([50, 1250], $figures());
         Fees::applyDiscount($this->sr->fresh(), $year);   // recalculated at night

@@ -95,7 +95,7 @@ export default function AssignServices({ session, students, student, catalogue, 
         setDiscount(v ?? '');
         if (staffType && !(discounts ?? []).find((d) => String(d.id) === v)?.next_term_only) setStaffChild(v === String(staffType.id));
     };
-    const option = (d) => ({ value: String(d.id), label: `${d.name} (${d.label})` });
+    const option = (d) => ({ value: String(d.id), label: `${d.name} (${term === 'current' ? d.label.replace(' next term', '') : d.label})` });
 
     const choose = (id) => router.get(urls.self, id ? { student: id } : {}, { preserveScroll: true });
     const save = async () => {

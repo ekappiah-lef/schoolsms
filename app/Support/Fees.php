@@ -1002,12 +1002,15 @@ class Fees
         }
 
         $total = max(Money::r($currentDue + $forwardDue), 0.0);
+        $once = $schoolNow->first(function ($pr) { return Money::r($pr->once_discount) > 0; });
         $early = $term && $term === $nowTerm ? EarlyPayment::offer(EarlyPayment::bills($studentId, $session, (int) $term), $type, $session, (int) $term) : null;
 
         return [
             'table' => $table,
             'early' => $early ? self::earlyLine($early, $total) : null,
-            'itemised' => self::discountColumn($table, $type),
+            'itemised' => self::discountColumn($table, $type, $once),
+            // A one-time discount (e.g. 5% early payment) on this term's bill, for the SMS.
+            'once' => $once ? Money::r($once->once_discount) : null,
             'label' => ($term ? 'Term '.$term.' · ' : '').$session,
             'session' => $session,
             'term' => $term,
@@ -1075,11 +1078,13 @@ class Fees
     }
 
     /** Whether the bill shows a discount column: the discount type's name, true for a discount without a type, or null. */
-    protected static function discountColumn(array $table, ?FeeDiscount $type)
+    protected static function discountColumn(array $table, ?FeeDiscount $type, ?PaymentRecord $once = null)
     {
         if (!collect($table)->contains(function ($r) { return ($r['discount'] ?? 0) > 0; })) return null;
 
-        return $type ? $type->name : true;
+        $names = array_filter([optional($type)->name, $once ? FeeDiscount::where('id', $once->once_discount_id)->value('name') : null]);
+
+        return $names ? implode(', ', $names) : true;
     }
 
     /** School fee bills item by item (amount, discount, paid, balance), then their total. */
