@@ -333,10 +333,10 @@ class MarkController extends Controller
         if ($owed = $this->owedBeforeReport((int) $student_id, (int) $exam_id)) {
             return Qs::json('Not sent: '.$sr->user->name.' still owes GHS '.\App\Support\Money::fmt($owed).'. The report can be sent once fees are paid; the bill can be sent now.', false);
         }
-        $r = collect($this->sendReport($sr, $exam_id, $year));
+        $r = collect($this->sendReport($sr, $exam_id, $year, false));   // email only
         $sent = $r->where('status', 'sent')->count();
 
-        return Qs::json($sent ? 'Report sent to the parent ('.$sent.' message'.($sent === 1 ? '' : 's').').' : 'Report not sent: '.($r->pluck('error')->filter()->first() ?: 'no parent contact on record.'), (bool) $sent);
+        return Qs::json($sent ? 'Report emailed to '.$r->where('status', 'sent')->pluck('recipient')->implode(', ').'.' : 'Report not sent: '.($r->pluck('error')->filter()->first() ?: 'no parent contact on record.'), (bool) $sent);
     }
 
     /** Email every report sheet of a class section for one exam. */
@@ -358,7 +358,7 @@ class MarkController extends Controller
             $sr = $this->student->getRecord(['user_id' => $exr->student_id])->first();
             if (!$sr) continue;
             if ($this->owedBeforeReport((int) $exr->student_id, (int) $exam_id)) { $owing++; continue; }
-            collect($this->sendReport($sr, $exam_id, $this->year))->where('status', 'sent')->count() ? $sent++ : $held++;
+            collect($this->sendReport($sr, $exam_id, $this->year, false))->where('status', 'sent')->count() ? $sent++ : $held++;
         }
 
         return Qs::json("Reports sent for {$sent} of ".count($records).' students'.($owing ? " ({$owing} not sent: fees owing)" : '').($held ? " ({$held} not sent: demo mode or no contact)" : '').'.', true);
@@ -396,12 +396,12 @@ class MarkController extends Controller
         return $n;
     }
 
-    protected function sendReport($sr, $exam_id, $year): array
+    protected function sendReport($sr, $exam_id, $year, bool $sms = true): array
     {
         $d = $this->reportData($sr->user_id, $exam_id, $year);
         $pdf = \App\Support\Pdf::loadView('pages.support_team.marks.print.index', $d + ['pdf' => true])->output();
 
-        return \App\Support\Notices::sendReport($sr, $d['ex']->name.' '.$year, $pdf);
+        return \App\Support\Notices::sendReport($sr, $d['ex']->name.' '.$year, $pdf, $sms);
     }
 
     public function selector(MarkSelector $req)

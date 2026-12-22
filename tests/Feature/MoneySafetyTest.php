@@ -719,4 +719,31 @@ class MoneySafetyTest extends TestCase
         $save('current', $five->id)->assertJson(['ok' => false]);
         $this->assertEquals([0, 0], $figures());
     }
+
+    public function test_a_parents_new_email_replaces_the_old_one_and_email_to_parent_sends_no_sms()
+    {
+        $p = User::where('user_type', 'parent')->first()->replicate();
+        $p->fill(['name' => 'Contact Parent', 'email' => 'old-mother@example.test', 'username' => 'safety-parent', 'phone' => '0201112222']);
+        $p->code = 'SAFEPARENT';
+        $p->save();
+        \App\Models\ParentDetail::create(['user_id' => $p->id, 'mother_email' => 'old-mother@example.test', 'mother_phone' => '0201112222', 'father_email' => 'father@example.test']);
+        $this->sr->update(['my_parent_id' => $p->id]);
+        $save = function (array $d) use ($p) {
+            $this->as('super_admin')->putJson(route('users.update', Qs::hash($p->id)), $d + ['name' => 'Contact Parent', 'gender' => 'Female', 'address' => 'East Legon Hills', 'state_id' => 1, 'nal_id' => 1])->assertJson(['ok' => true]);
+            return \App\Support\Notices::recipients($this->sr->fresh());
+        };
+        // Changed on the account: the old one is gone everywhere; the father's stays.
+        $to = $save(['email' => 'new-mother@example.test', 'phone' => '0201112222', 'mother_email' => 'old-mother@example.test']);
+        $this->assertSame(['new-mother@example.test', 'father@example.test'], $to['emails']);
+        // Changed in the mother's details: the account follows. The father's can be corrected too.
+        $to = $save(['email' => 'new-mother@example.test', 'phone' => '0201112222', 'mother_phone' => '0203334444', 'father_email' => 'dad@example.test']);
+        $this->assertSame(['233203334444'], $to['phones']);
+        $this->assertSame(['new-mother@example.test', 'dad@example.test'], $to['emails']);
+
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['mail.driver' => 'smtp', 'mail.host' => 'smtp.example.test', 'mail.username' => 'u', 'sms.driver' => 'log', 'sms.allowlist' => '']);
+        \App\Support\Notices::sendReport($this->sr->fresh(), 'Term 1', 'pdf', false);
+        $log = DB::table('notification_logs')->where(['student_id' => $this->sr->user_id, 'kind' => 'report'])->get();
+        $this->assertEquals([2, 0], [$log->where('channel', 'email')->where('status', 'sent')->count(), $log->where('channel', 'sms')->count()]);
+    }
 }

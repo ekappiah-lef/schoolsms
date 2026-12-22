@@ -211,7 +211,11 @@ class UserController extends Controller
         return Ui::render('Users/Index', function () use ($d) {
             $u = $d['user'];
             $ut = $this->user->getAllTypes();
+            $contacts = $u->user_type === 'parent' ? \App\Models\ParentDetail::where('user_id', $u->id)->first() : null;
             return $this->indexProps($this->typesFor($ut), $d['users'], [
+                'father_phone' => (string) optional($contacts)->father_phone, 'father_email' => (string) optional($contacts)->father_email,
+                'mother_phone' => (string) optional($contacts)->mother_phone, 'mother_email' => (string) optional($contacts)->mother_email,
+                'guardian_phone' => (string) optional($contacts)->guardian_phone,
                 'url' => route('users.update', Qs::hash($u->id)),
                 'name' => $u->name, 'type' => $u->user_type, 'type_name' => optional($ut->firstWhere('title', $u->user_type))->name,
                 'type_id' => ($t = $ut->firstWhere('title', $u->user_type)) ? Qs::hash($t->id) : null,
@@ -350,7 +354,8 @@ class UserController extends Controller
         $user_is_staff = in_array($user_type, Qs::getStaff());
         $user_is_teamSA = in_array($user_type, Qs::getTeamSA());
 
-        $data = $req->except(Qs::getStaffRecord());
+        $data = $req->except(array_merge(Qs::getStaffRecord(), \App\Models\ParentDetail::CONTACTS));
+        if ($user_type === 'parent') $data = \App\Models\ParentDetail::saveContacts($user, $data, $req->only(\App\Models\ParentDetail::CONTACTS));
         $data['name'] = ucwords($req->name);
         $data['user_type'] = $user_type;
 

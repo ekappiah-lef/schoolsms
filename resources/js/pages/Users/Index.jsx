@@ -23,6 +23,7 @@ const SHOW_LGA = false;
 const BLANK = { user_type: '', name: '', address: '', email: '', username: '', phone: '', phone2: '', emp_date: '', dob: '', employment_type: '', job_title: '', clock_id: '', password: '', gender: '', nal_id: '', state_id: '', lga_id: '', bg_id: '', photo: null, class_sections: '' };
 // When editing, the type, username, password and photo are never sent unless changed
 // (an empty photo or password would overwrite the saved one).
+const CONTACTS = { father_phone: "Father's phone", father_email: "Father's email", mother_phone: "Mother's phone", mother_email: "Mother's email", guardian_phone: "Guardian's phone" };
 const EDIT_BLANK = { name: '', address: '', email: '', phone: '', phone2: '', emp_date: '', dob: '', clock_id: '', employment_type: '', job_title: '', gender: '', nal_id: '', state_id: '', lga_id: '', bg_id: '', class_sections: '' };
 
 const EMPLOYMENT = { full_time: 'Full time', part_time: 'Part time' };
@@ -39,7 +40,7 @@ export default function UsersIndex({ userTypes, users, jobTitles = [], options, 
     const whats = staffView ? 'Staff' : 'Users';
 
     const form = useModuleForm({
-        initial: editing ? EDIT_BLANK : BLANK,
+        initial: !editing ? BLANK : editing.type === 'parent' ? { ...EDIT_BLANK, ...Object.fromEntries(Object.keys(CONTACTS).map((k) => [k, ''])) } : EDIT_BLANK,
         editing,
         storeUrl: urls.store,
         indexUrl: urls.index,
@@ -163,6 +164,12 @@ export default function UsersIndex({ userTypes, users, jobTitles = [], options, 
                             <Field label="Email" error={form.errors.email}>
                                 <input className={fieldInput} type="email" value={form.data.email} onChange={(e) => form.set('email', e.target.value)} placeholder="name@example.com" />
                             </Field>
+                            {editing?.type === 'parent' &&
+                                Object.entries(CONTACTS).map(([k, label]) => (
+                                    <Field key={k} label={label} error={form.errors[k]}>
+                                        <input className={fieldInput} type={k.endsWith('email') ? 'email' : 'text'} value={form.data[k] ?? ''} onChange={(e) => form.set(k, e.target.value)} />
+                                    </Field>
+                                ))}
                             {!editing && (
                                 <Field label="Username" error={form.errors.username}>
                                     <input className={fieldInput} value={form.data.username} onChange={(e) => form.set('username', e.target.value)} />

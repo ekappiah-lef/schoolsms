@@ -262,8 +262,8 @@ class Notices
         return $results;
     }
 
-    /** Email a report sheet (PDF attached) to the parents, with an SMS saying it has been sent. */
-    public static function sendReport(StudentRecord $sr, string $examLabel, string $pdf): array
+    /** Email a report sheet (PDF attached) to the parents, with an SMS saying it has been sent (not when only email was asked for). */
+    public static function sendReport(StudentRecord $sr, string $examLabel, string $pdf, bool $sms = true): array
     {
         $sr->loadMissing(['user', 'my_parent']);
         $to = self::recipients($sr);
@@ -291,7 +291,7 @@ class Notices
                 $log('email', $email, $e->getMessage());
             }
         }
-        if ($emailed) {
+        if ($emailed && $sms) {
             foreach ($to['phones'] as $phone) {
                 $log('sms', $phone, self::sms($phone, "{$school}: {$child}'s {$examLabel} report sheet has been sent to your email."));
             }
