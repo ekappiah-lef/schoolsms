@@ -16,6 +16,25 @@ export const sumRows = (rows) =>
     rows.reduce((a, r) => ({ amount: a.amount + r.amount, paid: a.paid + r.paid, balance: a.balance + r.balance }), { amount: 0, paid: 0, balance: 0 });
 
 /** Totals for school fees, additional fees and everything together. */
+/** One term's bills of a year with their totals (term 0 = the whole year, year 'all' = every year). */
+export function pickTerm(statement, term, year) {
+    const keep = (r) => (year === 'all' || r.year === year) && (!term || Number(r.term) === term);
+    const school = statement.school.records.filter(keep);
+    const charges = statement.optional.charges.filter(keep);
+    const cents = (n) => Math.round(n * 100) / 100;
+    const sum = (rows) => Object.fromEntries(['amount', 'paid', 'balance'].map((k) => [k, cents(rows.reduce((a, r) => a + Number(r[k] || 0), 0))]));
+    const st = sum(school);
+    const ot = sum(charges);
+    return { school, charges, st, ot, all: { amount: cents(st.amount + ot.amount), paid: cents(st.paid + ot.paid), balance: cents(st.balance + ot.balance) } };
+}
+
+export const TERM_OPTIONS = [
+    { value: '1', label: 'Term 1' },
+    { value: '2', label: 'Term 2' },
+    { value: '3', label: 'Term 3' },
+    { value: 'all', label: 'Whole year' },
+];
+
 export function FeeTotals({ school, optional, overall, scopeLabel }) {
     return (
         <div className="panel grid divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">

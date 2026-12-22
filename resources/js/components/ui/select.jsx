@@ -77,6 +77,22 @@ function Item({ children, icon, ...props }) {
     );
 }
 
+const plain = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Only options that hold every word typed: at the start of a word ("ama ser" finds "Ama Serwaa"), or anywhere for a number. */
+function matchOption(value, search, keywords = []) {
+    const typed = plain(search).split(/\s+/).filter(Boolean);
+    if (!typed.length) return 1;
+    const [label = '', hint = ''] = keywords;
+    const finds = (text) => {
+        const t = plain(text);
+        const words = t.split(/[^a-z0-9]+/);
+        return typed.every((w) => words.some((x) => x.startsWith(w)) || (/[^a-z]/.test(w) && t.includes(w)));
+    };
+    if (finds(label)) return plain(label).startsWith(typed[0]) ? 1 : 0.8;
+    return finds(`${label} ${hint}`) ? 0.5 : 0;
+}
+
 /**
  * Searchable select for long lists (nationality, state, parent, class).
  * `options`: [{ value, label, hint? }].
@@ -145,7 +161,7 @@ export function Combobox({
                     sideOffset={4}
                     className="z-50 w-[max(var(--radix-popover-trigger-width),16rem)] overflow-hidden rounded-lg border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in"
                 >
-                    <Command loop>
+                    <Command loop filter={matchOption}>
                         <div className="flex items-center gap-2 border-b border-border px-3">
                             <Search className="size-4 shrink-0 text-fg-subtle" />
                             <Command.Input
@@ -176,6 +192,7 @@ export function Combobox({
                                 <Command.Item
                                     key={o.value}
                                     value={`${o.label} ${o.hint ?? ''} ${o.value}`}
+                                    keywords={[String(o.label), String(o.hint ?? '')]}
                                     onSelect={() => {
                                         onChange?.(String(o.value));
                                         setOpen(false);
@@ -262,7 +279,7 @@ export function MultiSelect({ value = [], onChange, options = [], placeholder = 
                     sideOffset={4}
                     className="z-50 w-[max(var(--radix-popover-trigger-width),16rem)] overflow-hidden rounded-lg border border-border bg-surface shadow-lg data-[state=open]:animate-pop-in"
                 >
-                    <Command loop>
+                    <Command loop filter={matchOption}>
                         <div className="flex items-center gap-2 border-b border-border px-3">
                             <Search className="size-4 shrink-0 text-fg-subtle" />
                             <Command.Input value={search} onValueChange={setSearch} placeholder={searchPlaceholder} className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-fg-subtle" />
@@ -275,6 +292,7 @@ export function MultiSelect({ value = [], onChange, options = [], placeholder = 
                                     <Command.Item
                                         key={o.value}
                                         value={`${o.label} ${o.value}`}
+                                        keywords={[String(o.label)]}
                                         onSelect={() => toggle(o.value)}
                                         className="flex h-9 cursor-default select-none items-center gap-2.5 rounded-md px-2 text-sm outline-none data-[selected=true]:bg-subtle"
                                     >

@@ -175,11 +175,70 @@ class Fees
                 if ($off <= 0) continue;
                 $discount = Money::r(min($pr->discount + $off, $pr->billAmount()));
                 $bal = Money::r($pr->billAmount() - $discount - $pr->amt_paid);
-                $pr->update(['discount' => $discount, 'discount_fixed' => true, 'balance' => max($bal, 0), 'paid' => $bal <= 0 ? 1 : 0]);
+                $pr->update(['once_discount_id' => $d->id, 'once_discount' => Money::r($discount - $pr->discount),
+                    'discount' => $discount, 'discount_fixed' => true, 'balance' => max($bal, 0), 'paid' => $bal <= 0 ? 1 : 0]);
                 $sr->update(['next_discount_id' => null]);
                 break;
             }
         }
+    }
+
+    /** The one-time discount this term's school fees were given, if any. */
+    public static function onceGiven(int $studentId, string $year): ?PaymentRecord
+    {
+        return EarlyPayment::bills($studentId, $year, self::termNow($year))->first(function ($pr) { return $pr->once_discount_id && Money::r($pr->once_discount) > 0; });
+    }
+
+    /**
+     * Take a one-time discount (a "next term only" type, e.g. 5% early payment) off this term's school fees now.
+     * Given once: choosing it again changes nothing. Returns [ok, message].
+     */
+    public static function giveOnce(StudentRecord $sr, FeeDiscount $d, string $year): array
+    {
+        return DB::transaction(function () use ($sr, $d, $year) {
+            $term = self::termNow($year);
+            $standing = self::standingDiscount($sr->fee_discount_id);
+            if ($standing && $standing->staff) return [false, $d->name.' cannot be added to the staff children\'s discount.'];
+            $bills = EarlyPayment::bills((int) $sr->user_id, $year, $term, true);
+            if ($given = $bills->first(function ($pr) { return Money::r($pr->once_discount) > 0; })) {
+                if ((int) $given->once_discount_id === (int) $d->id) return [true, null];
+                return [false, 'Term '.$term.' already has a one-time discount. Clear it first.'];
+            }
+            if ($bills->contains(function ($pr) { return Money::r($pr->early_discount) > 0; })) return [false, 'Term '.$term.' already has the early payment discount.'];
+            foreach ($bills->sortByDesc(function ($pr) { return self::tuitionBase($pr->payment); }) as $pr) {
+                $off = $d->offFor($pr->payment);
+                if ($off <= 0) continue;
+                $owed = Money::r($pr->billAmount() - $pr->discount - $pr->amt_paid);
+                if ($owed < $off) return [false, 'Not applied: only '.Money::fmt(max($owed, 0)).' is still owed on '.$pr->payment->title.'.'];
+                $bal = Money::r($owed - $off);
+                $pr->update(['once_discount_id' => $d->id, 'once_discount' => $off, 'discount' => Money::r($pr->discount + $off), 'discount_fixed' => true, 'balance' => $bal, 'paid' => $bal <= 0 ? 1 : 0]);
+                // Saved earlier for next term and given now: it does not come off next term as well.
+                if ((int) $sr->next_discount_id === (int) $d->id) $sr->update(['next_discount_id' => null]);
+
+                return [true, Money::fmt($off).' taken off Term '.$term.' school fees.'];
+            }
+
+            return [false, 'Term '.$term.' has no tuition billed for this discount.'];
+        });
+    }
+
+    /** Put a one-time discount back on this term's school fees. */
+    public static function takeBackOnce(StudentRecord $sr, string $year): ?string
+    {
+        return DB::transaction(function () use ($sr, $year) {
+            $term = self::termNow($year);
+            $back = 0.0;
+            foreach (EarlyPayment::bills((int) $sr->user_id, $year, $term, true) as $pr) {
+                $off = Money::r($pr->once_discount);
+                if ($off <= 0) continue;
+                $discount = Money::r(max($pr->discount - $off, 0));
+                $bal = Money::r($pr->billAmount() - $discount - $pr->amt_paid);
+                $pr->update(['once_discount_id' => null, 'once_discount' => 0, 'discount' => $discount, 'balance' => max($bal, 0), 'paid' => $bal <= 0 ? 1 : 0]);
+                $back += $off;
+            }
+
+            return $back > 0 ? Money::fmt($back).' put back on Term '.$term.' school fees.' : null;
+        });
     }
 
     /**

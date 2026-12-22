@@ -68,18 +68,21 @@ export default function AssignServices({ session, students, student, catalogue, 
     const [term, setTerm] = useState('next');
     const servicesFor = (t) => ({ ...EMPTY_SERVICES, ...((t === 'next' ? student?.next_services : student?.services) ?? {}) });
     const [services, setServices] = useState(servicesFor('next'));
-    const [discount, setDiscount] = useState(student?.discount ?? '');
+    const discountFor = (t) => (t === 'next' ? student?.next_discount : student?.discount) ?? '';
+    const [discount, setDiscount] = useState(discountFor('next'));
     const [staffChild, setStaffChild] = useState(!!student?.staff_child);
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         setTerm('next');
         setServices(servicesFor('next'));
-        setDiscount(student?.discount ?? '');
+        setDiscount(discountFor('next'));
         setStaffChild(!!student?.staff_child);
     }, [student?.id]);
     const chooseTerm = (t) => {
         setTerm(t);
         setServices(servicesFor(t));
+        setDiscount(discountFor(t));
+        setStaffChild(!!student?.staff_child);
     };
     // Staff child and the staff children's discount go together.
     const staffType = (discounts ?? []).find((d) => d.staff);

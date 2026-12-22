@@ -50,10 +50,10 @@ class EarlyPayment
         return Money::r($bills->sum(function ($pr) { return max($pr->billAmount() - Money::r($pr->discount) - Money::r($pr->amt_paid), 0); }));
     }
 
-    /** What early payment takes off these bills (nothing once it has been given). */
+    /** What early payment takes off these bills (nothing once it, or a one-time discount, has been given). */
     protected static function off(Collection $bills, ?FeeDiscount $d, float $percent): float
     {
-        if ($bills->contains(function ($pr) { return Money::r($pr->early_discount) > 0; })) return 0.0;
+        if ($bills->contains(function ($pr) { return Money::r($pr->early_discount) > 0 || Money::r($pr->once_discount) > 0; })) return 0.0;
         $tuition = $bills->sum(function ($pr) use ($d) { return Fees::tuitionLeft($pr, $d); });
 
         return min(Money::r($tuition * $percent / 100), self::owed($bills));

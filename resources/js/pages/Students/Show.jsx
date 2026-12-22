@@ -37,11 +37,11 @@ import { Input } from '@/components/ui/input';
 import { cn, formatDate, formatMoney, ordinal, parseDate } from '@/lib/utils';
 import { submitForm } from '@/lib/http';
 import { toast } from 'sonner';
-import { FeeTotals, OptionalFeesInvoice, PaymentHistory, SchoolFeesInvoice, TermInvoice, sumRows } from '@/components/fees/fee-statement';
+import { FeeTotals, OptionalFeesInvoice, PaymentHistory, SchoolFeesInvoice, TERM_OPTIONS, TermInvoice, pickTerm } from '@/components/fees/fee-statement';
 import { NoticeList } from '@/components/students/notice-list';
 import { differenceInYears } from 'date-fns';
 
-export default function StudentShow({ student, guardian, siblings = [], urls, tabs, fees, invoice, notices, results, latestResult, resultsLocked }) {
+export default function StudentShow({ student, guardian, siblings = [], urls, tabs, fees, invoice, termInvoices, notices, results, latestResult, resultsLocked }) {
     const initialTab = new URLSearchParams(window.location.search).get('tab') || 'overview';
     const [tab, setTab] = useState(initialTab);
     const [confirm, confirmDialog] = useConfirmAction();
@@ -317,7 +317,7 @@ export default function StudentShow({ student, guardian, siblings = [], urls, ta
 
                 {tabs.fees && (
                     <TabsContent value="fees">
-                        <FeesTab fees={fees} invoice={invoice} invoiceUrl={urls.invoice} sendUrl={urls.send_invoice} />
+                        <FeesTab fees={fees} invoice={invoice} termInvoices={termInvoices} invoiceUrl={urls.invoice} sendUrl={urls.send_invoice} />
                     </TabsContent>
                 )}
 
@@ -467,15 +467,26 @@ function FeeSummary({ fees, onOpen }) {
     );
 }
 
-function FeesTab({ fees, invoice, invoiceUrl, sendUrl }) {
+function FeesTab({ fees, invoice, termInvoices, invoiceUrl, sendUrl }) {
     const [confirm, confirmDialog] = useConfirmAction();
     const all = [...fees.school.records, ...fees.optional.charges];
     const years = [...new Set(all.map((r) => r.year))];
-    const [year, setYear] = useState(years[0] ?? 'all');
-    const pick = (rows) => (year === 'all' ? rows : rows.filter((r) => r.year === year));
-    const school = pick(fees.school.records);
-    const optional = pick(fees.optional.charges);
-    const reload = () => router.reload({ only: ['fees'], preserveScroll: true });
+    const session = invoice?.session;
+    const [year, setYear] = useState(session ?? years[0] ?? 'all');
+    // Opens on this term; an earlier year or all years opens whole.
+    const [term, setTerm] = useState(Number(invoice?.term) || 0);
+    const { school, charges: optional, st, ot, all: overall } = pickTerm(fees, term, year);
+    const yearOptions = [...new Set([...(session ? [session] : []), ...years])].sort().reverse();
+    const chooseYear = (y) => {
+        setYear(y);
+        setTerm(y === session ? Number(invoice?.term) || 0 : 0);
+    };
+    const chooseTerm = (t) => {
+        if (t !== 'all' && year === 'all') setYear(session ?? years[0]);
+        setTerm(t === 'all' ? 0 : Number(t));
+    };
+    const isNow = !term || term === Number(invoice?.term);
+    const reload = () => router.reload({ only: ['fees', 'invoice', 'termInvoices'], preserveScroll: true });
 
     if (!all.length) {
         return (
@@ -495,30 +506,29 @@ function FeesTab({ fees, invoice, invoiceUrl, sendUrl }) {
         );
     }
 
-    const st = sumRows(school);
-    const ot = sumRows(optional);
-
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                {years.length > 1 ? (
-                    <Segmented size="sm" value={year} onChange={setYear} options={[...years.map((y) => ({ value: y, label: y })), { value: 'all', label: 'All years' }]} />
-                ) : (
-                    <span className="text-sm text-fg-muted">Year {years[0]}</span>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                    <Segmented value={String(term || 'all')} onChange={chooseTerm} options={TERM_OPTIONS} />
+                    {yearOptions.length > 1 && (
+                        <Segmented value={year} onChange={chooseYear} options={[...yearOptions.map((y) => ({ value: y, label: y })), { value: 'all', label: 'All years' }]} />
+                    )}
+                </div>
                 <span className="tabular text-sm text-fg-muted">
                     Accumulated balance, all years:{' '}
                     <span className={cn('font-semibold', fees.totals.balance > 0 ? 'text-danger-fg' : 'text-success-fg')}>{formatMoney(fees.totals.balance)}</span>
                 </span>
             </div>
-            <TermInvoice invoice={invoice} sendUrl={sendUrl} />
+            {year === session && <TermInvoice invoice={isNow ? invoice : termInvoices?.[term]} sendUrl={isNow ? sendUrl : undefined} />}
             <FeeTotals
                 school={st}
                 optional={ot}
-                overall={{ amount: st.amount + ot.amount, paid: st.paid + ot.paid, balance: st.balance + ot.balance }}
-                scopeLabel={year === 'all' ? 'Total, all years' : `Total ${year}`}
+                overall={overall}
+                scopeLabel={term ? `Total Term ${term}` : year === 'all' ? 'Total, all years' : `Total ${year}`}
             />
             <SchoolFeesInvoice
+                key={`s${year}${term}`}
                 records={school}
                 onPaid={reload}
                 confirm={confirm}
@@ -534,7 +544,7 @@ function FeesTab({ fees, invoice, invoiceUrl, sendUrl }) {
                 }
             />
             <OptionalFeesInvoice charges={optional} onPaid={reload} confirm={confirm} />
-            <PaymentHistory school={school} optional={optional} />
+            <PaymentHistory key={`h${year}${term}`} school={school} optional={optional} />
             {confirmDialog}
         </div>
     );

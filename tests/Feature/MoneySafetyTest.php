@@ -668,4 +668,39 @@ class MoneySafetyTest extends TestCase
         $this->as('super_admin')->postJson($url, ['phones' => '0531112222, 0531112222'])->assertJsonFragment(['msg' => 'SMS not sent: SMS provider not configured (SMS_DRIVER=log). Message written to the log only.']);
         $this->assertSame(1, DB::table('notification_logs')->where(['student_id' => $this->sr->user_id, 'kind' => 'report', 'channel' => 'sms', 'recipient' => '233531112222'])->count());
     }
+
+    public function test_a_one_time_discount_for_this_term_comes_off_the_bill_already_made_once()
+    {
+        $year = $this->t1->year;
+        $five = FeeDiscount::create(['name' => 'Early safety', 'kind' => 'percent', 'percent' => 5, 'next_term_only' => true, 'active' => true]);
+        Fees::billSchoolFees($this->sr->fresh(), $year);
+        $bill = PaymentRecord::where(['student_id' => $this->sr->user_id, 'payment_id' => $this->t1->id])->first();
+        $save = function (string $term, $discount) {
+            return $this->as('accountant')->postJson(route('finance.assign.save'), ['student' => Qs::hash($this->sr->user_id), 'term' => $term, 'discount' => $discount, 'services' => '{}', 'staff_child' => 0]);
+        };
+        $figures = function () use ($bill) { $b = $bill->fresh(); return [(float) $b->discount, (float) $b->balance]; };
+
+        // Picked for next term by mistake: nothing off this term. Then for this term: 5% of 1,000 off, and not again next term.
+        $save('next', $five->id)->assertJson(['ok' => true]);
+        $this->assertEquals([0, 1300], $figures());
+        $save('current', $five->id)->assertJson(['ok' => true, 'msg' => 'Saved. 50.00 taken off Term 1 school fees.']);
+        $this->assertEquals([50, 1250], $figures());
+        $this->assertNull($this->sr->fresh()->next_discount_id);
+        $save('current', $five->id)->assertJson(['ok' => true, 'msg' => 'Saved.']);
+        $this->assertEquals([50, 1250], $figures());
+        Fees::applyDiscount($this->sr->fresh(), $year);   // recalculated at night
+        $this->assertEquals([50, 1250], $figures());
+
+        // The automatic early payment discount is not added on top.
+        \App\Support\EarlyPayment::save(['year' => $year, 'term' => 1, 'percent' => 5, 'pay_by' => now()->addDays(5)->toDateString()]);
+        $this->assertNull(Fees::termInvoice($this->sr->user_id)['early']);
+        \App\Support\EarlyPayment::save(null);
+
+        // Cleared: back to the full price. A bill already paid is left alone.
+        $save('current', '')->assertJson(['ok' => true]);
+        $this->assertEquals([0, 1300], $figures());
+        $bill->fresh()->update(['amt_paid' => 1300, 'balance' => 0, 'paid' => 1]);
+        $save('current', $five->id)->assertJson(['ok' => false]);
+        $this->assertEquals([0, 0], $figures());
+    }
 }

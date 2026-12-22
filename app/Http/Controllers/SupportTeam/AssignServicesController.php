@@ -39,7 +39,9 @@ class AssignServicesController extends Controller
                 'class_id' => $sr->my_class_id,
                 'services' => Fees::selectionFor($sr->user_id, $year),
                 'next_services' => Fees::nextServices($sr, $year),
-                'discount' => (string) ($sr->fee_discount_id ?: $sr->next_discount_id ?: ''),
+                // What each term's bill has: a one-time discount belongs to one term, a standing one to both.
+                'discount' => (string) ($sr->fee_discount_id ?: optional(Fees::onceGiven((int) $sr->user_id, $year))->once_discount_id ?: ''),
+                'next_discount' => (string) ($sr->fee_discount_id ?: $sr->next_discount_id ?: ''),
                 'staff_child' => (bool) $sr->staff_child,
                 'invoice' => route('payments.invoice', Qs::hash($sr->user_id)),
             ] : null,
@@ -156,9 +158,17 @@ class AssignServicesController extends Controller
         $picked = FeeDiscount::find((int) $req->input('discount'));
         $standing = $sr->fee_discount_id;
         $once = $sr->next_discount_id;
-        if ($picked && $picked->next_term_only) $once = $picked->id;
+        $thisTerm = $req->input('term') === 'current';
+        $note = null;
+        if ($picked && $picked->next_term_only && $thisTerm) {
+            // This term: it comes off the bill now.
+            [$ok, $note] = Fees::giveOnce($sr, $picked, $year);
+            if (!$ok) return Qs::json($note, false);
+            $once = $sr->fresh()->next_discount_id;
+        } elseif ($picked && $picked->next_term_only) $once = $picked->id;
         elseif ($picked) $standing = $picked->id;
         elseif ($standing) $standing = null;
+        elseif ($thisTerm) $note = Fees::takeBackOnce($sr, $year);
         else $once = null;
         [$standing, $staffChild] = Fees::staffChoice($req->boolean('staff_child'), $standing, (bool) $sr->staff_child);
         $previous = $sr->fee_discount_id;
@@ -177,6 +187,6 @@ class AssignServicesController extends Controller
         }
         if ($discountChanged || $req->input('term') === 'current') \App\Support\ClearEnroll::studentChanged((int) $sr->user_id);
 
-        return Qs::json('Saved.'.($kept ? ' Stopped from next term (this term stays billed): '.implode(', ', $kept).'.' : ''), true);
+        return Qs::json('Saved.'.($note ? ' '.$note : '').($kept ? ' Stopped from next term (this term stays billed): '.implode(', ', $kept).'.' : ''), true);
     }
 }

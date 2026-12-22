@@ -727,7 +727,11 @@ class StudentRecordController extends Controller
 
         if ($seesFees) {
             $props['fees'] = Fees::statement($u->id, null, $canFees);
-            $props['invoice'] = Fees::termInvoice($u->id);
+            $props['invoice'] = $invoice = Fees::termInvoice($u->id);
+            // Each term of this year on its own, for the Fees tab's Term filter.
+            $props['termInvoices'] = (object) collect([1, 2, 3])->mapWithKeys(function ($t) use ($u, $invoice) {
+                return [$t => $t === (int) $invoice['term'] ? $invoice : Fees::termInvoice($u->id, $t)];
+            })->all();
         }
 
         if (Qs::userIsTeamSA()) {

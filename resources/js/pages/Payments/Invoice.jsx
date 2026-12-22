@@ -10,7 +10,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/tabs';
-import { FeeTotals, MomoPay, PaystackPrompt, OptionalFeesInvoice, PaymentHistory, SchoolFeesInvoice, TermInvoice } from '@/components/fees/fee-statement';
+import { FeeTotals, MomoPay, PaystackPrompt, OptionalFeesInvoice, PaymentHistory, SchoolFeesInvoice, TERM_OPTIONS, TermInvoice, pickTerm } from '@/components/fees/fee-statement';
 
 /** A student's two invoices (school fees with breakdown, additional services) and payments. */
 export default function PaymentsInvoice({ student, year, years, statement, invoice, termInvoice, term, nextInvoice, report, parentPhone, momoTest, urls }) {
@@ -21,15 +21,7 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
     // The Term filter: this year's bills of one term (a fee without a term is Term 1), or the whole year.
     const termYear = year || invoice?.session;
     const isNow = !term || term === invoice?.term;
-    const shown = useMemo(() => {
-        const keep = (r) => !term || (r.year === termYear && Number(r.term) === term);
-        const school = statement.school.records.filter(keep);
-        const charges = statement.optional.charges.filter(keep);
-        const sum = (rows) => ({ amount: total(rows, 'amount'), paid: total(rows, 'paid'), balance: total(rows, 'balance') });
-        const s = sum(school);
-        const o = sum(charges);
-        return { school, charges, st: s, ot: o, all: { amount: s.amount + o.amount, paid: s.paid + o.paid, balance: s.balance + o.balance } };
-    }, [statement, term, termYear]);
+    const shown = useMemo(() => pickTerm(statement, term, term ? termYear : 'all'), [statement, term, termYear]);
     const go = (params) => router.visit(`${year ? urls.year.replace(':year', year) : urls.all}?${new URLSearchParams(params)}`, { preserveScroll: true });
 
     const copyLink = async () => {
@@ -92,12 +84,7 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
                 <Segmented
                     value={String(term || 'all')}
                     onChange={(v) => go({ term: v })}
-                    options={[
-                        { value: '1', label: 'Term 1' },
-                        { value: '2', label: 'Term 2' },
-                        { value: '3', label: 'Term 3' },
-                        { value: 'all', label: 'Whole year' },
-                    ]}
+                    options={TERM_OPTIONS}
                 />
                 {years.length > 1 && (
                     <Segmented
@@ -131,7 +118,5 @@ export default function PaymentsInvoice({ student, year, years, statement, invoi
         </>
     );
 }
-
-const total = (rows, k) => Math.round(rows.reduce((a, r) => a + Number(r[k] || 0), 0) * 100) / 100;
 
 PaymentsInvoice.layout = withAppLayout;
